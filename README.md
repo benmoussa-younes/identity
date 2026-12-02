@@ -25,7 +25,9 @@ identity group add alice developers
 
 They render the `useradd`, `userdel`, `groupadd` or `gpasswd` command by
 default. `--dry-run` states that choice explicitly and exits 0; `--apply` runs
-the rendered command.
+the rendered command. `identity user create` also supports `--json`: instead of
+the plain line it prints one object with `program` and `arguments`, and with
+`--apply` it runs the command as usual.
 
 ## Install
 

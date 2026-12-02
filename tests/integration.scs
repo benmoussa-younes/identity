@@ -132,6 +132,7 @@ function main() -> integer {
     failures = failures + install_fake(fake / "gpasswd", source)
 
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply.log")
+    failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply-json.log")
     failures = failures + check_dry_run(name = "user create default", arguments = ["user", "create", "alice"], plan = "useradd", fake = fake, log = fake / "user-create-default.log")
     failures = failures + check_dry_run(name = "user create dry-run", arguments = ["user", "create", "alice", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-dry-run.log")
     failures = failures + check_exit_code(name = "user create exit code", arguments = ["user", "create", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-create-exit.log")
