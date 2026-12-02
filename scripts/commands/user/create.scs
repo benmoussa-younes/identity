@@ -1,0 +1,75 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../../modules/user.scs" as user
+
+function refuse(message: string) -> unit {
+    io.write_standard_error_line("identity: {message}")
+    process.exit_with_code(2)
+}
+
+function split_groups(text: string) -> list<string> {
+    let mutable names: list<string> = []
+    for name in text.split(",") {
+        if name != "" {
+            names.append(name)
+        }
+    }
+    return names
+}
+
+let arguments = process.arguments()
+if arguments.length() == 0 {
+    refuse("user create requires NAME")
+}
+
+let name = arguments[0]
+if not user.name_valid(name) {
+    refuse("invalid user name: {name}")
+}
+
+let mutable shell = "/bin/bash"
+let mutable groups: list<string> = []
+let mutable apply = false
+let mutable index = 1
+while index < arguments.length() {
+    let option = arguments[index]
+    if option == "--shell" {
+        if index + 1 >= arguments.length() {
+            refuse("--shell requires PATH")
+        }
+        shell = arguments[index + 1]
+        index = index + 2
+    } else if option == "--groups" {
+        if index + 1 >= arguments.length() {
+            refuse("--groups requires LIST")
+        }
+        groups = split_groups(arguments[index + 1])
+        index = index + 2
+    } else if option == "--apply" {
+        apply = true
+        index = index + 1
+    } else {
+        refuse("unknown option: {option}")
+    }
+}
+
+let creation_arguments = user.creation_arguments(name = name, shell = shell, groups = groups)
+if not apply {
+    let mutable plan: list<string> = ["useradd"]
+    for argument in creation_arguments {
+        plan.append(argument)
+    }
+    io.write_standard_output_line(plan.join(" "))
+    process.exit_with_code(0)
+}
+
+match process.run_inherit(process.request("useradd", creation_arguments)) {
+    ok(exit_code) => {
+        process.exit_with_code(exit_code)
+    }
+    error(failure) => {
+        refuse(failure.message)
+    }
+}
