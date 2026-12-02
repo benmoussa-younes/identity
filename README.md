@@ -7,9 +7,9 @@ read the exact effect before it happens.
 
 ## Status
 
-0.1.0 is in development. `identity user create`, `identity group create` and
-`identity user delete` are shipped; the other commands in the target interface
-arrive in the next cards.
+0.1.0 is in development. `identity user create`, `identity group create`,
+`identity user delete` and `identity group add` are shipped; the other commands
+in the target interface arrive in the next cards.
 
 ## CLI
 
@@ -20,10 +20,12 @@ version. The shipped commands are:
 identity user create alice --groups developers --shell /bin/bash
 identity user delete alice
 identity group create developers
+identity group add alice developers
 ```
 
-They render the `useradd`, `userdel` or `groupadd` command by default. `--dry-run` states
-that choice explicitly and exits 0; `--apply` runs the rendered command.
+They render the `useradd`, `userdel`, `groupadd` or `gpasswd` command by
+default. `--dry-run` states that choice explicitly and exits 0; `--apply` runs
+the rendered command.
 
 ## Safety
 
@@ -32,14 +34,13 @@ that choice explicitly and exits 0; `--apply` runs the rendered command.
 - A name, path or mode is validated before any command is rendered.
 - No shell interpolation: the commands are argument lists.
 - Applying a change needs root; the integration tests run fake `useradd`,
-  `userdel` and `groupadd` binaries from `PATH`, never the real tools, so no
-  test touches the host or needs root.
+  `userdel`, `groupadd` and `gpasswd` binaries from `PATH`, never the real
+  tools, so no test touches the host or needs root.
 - A policy apply is a single reviewed plan; a partial apply is refused.
 
 ## Planned commands
 
 ```sh
-identity group add alice developers
 identity permission set /srv/app --mode 0750 --owner root --group developers
 identity policy plan policy.toml
 identity policy apply policy.toml

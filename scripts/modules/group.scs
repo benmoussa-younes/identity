@@ -13,3 +13,8 @@ public function creation_arguments(name: string) -> list<string> {
     arguments.append(name)
     return arguments
 }
+
+public function addition_arguments(user_name: string, group_name: string) -> list<string> {
+    let mutable arguments: list<string> = ["-a", user_name, group_name]
+    return arguments
+}

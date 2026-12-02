@@ -129,6 +129,7 @@ function main() -> integer {
     failures = failures + install_fake(fake / "useradd", source)
     failures = failures + install_fake(fake / "userdel", source)
     failures = failures + install_fake(fake / "groupadd", source)
+    failures = failures + install_fake(fake / "gpasswd", source)
 
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply.log")
     failures = failures + check_dry_run(name = "user create default", arguments = ["user", "create", "alice"], plan = "useradd", fake = fake, log = fake / "user-create-default.log")
@@ -144,6 +145,11 @@ function main() -> integer {
     failures = failures + check_dry_run(name = "group create default", arguments = ["group", "create", "developers"], plan = "groupadd", fake = fake, log = fake / "group-create-default.log")
     failures = failures + check_dry_run(name = "group create dry-run", arguments = ["group", "create", "developers", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-dry-run.log")
     failures = failures + check_exit_code(name = "group create exit code", arguments = ["group", "create", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-create-exit.log")
+
+    failures = failures + check_apply(name = "group add apply", arguments = ["group", "add", "alice", "developers", "--apply"], expected = "-a alice developers", fake = fake, log = fake / "group-add-apply.log")
+    failures = failures + check_dry_run(name = "group add default", arguments = ["group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-default.log")
+    failures = failures + check_dry_run(name = "group add dry-run", arguments = ["group", "add", "alice", "developers", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run.log")
+    failures = failures + check_exit_code(name = "group add exit code", arguments = ["group", "add", "alice", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-add-exit.log")
 
     filesystem.remove_directory_tree(fake).ignore_error()
 
