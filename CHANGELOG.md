@@ -36,6 +36,11 @@ Keep a Changelog; the project follows Semantic Versioning.
 - The installer: `tools/install.scs` writes an `identity` launcher into a
   prefix and the integration suite runs the installed command.
 
+### Fixed
+
+- The installer builds the launcher's licence tags from two parts, so `reuse`
+  does not read a tag inside the installer's string literal.
+
 ### Changed
 
 - CI installs the pinned `scripts` 0.3.0 release and runs the project gate, so
