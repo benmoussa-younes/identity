@@ -90,6 +90,39 @@ function error_of(result: map<string, json_value>) -> string {
     }
 }
 
+function json_field_text(fields: map<string, json_value>, name: string) -> string {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_string().value_or("")
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function json_field_texts(fields: map<string, json_value>, name: string) -> list<string> {
+    let mutable texts: list<string> = []
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_list() {
+                ok(values) => {
+                    for item in values {
+                        texts.append(item.as_string().value_or(""))
+                    }
+                }
+                error(_) => {
+                    return []
+                }
+            }
+        }
+        error(_) => {
+            return []
+        }
+    }
+    return texts
+}
+
 function main() -> integer {
     let mutable failures = 0
     match cli.command_path(bin = root_path() / "scripts" / "bin" / "identity.scs", arguments = ["user", "create"]) {
@@ -113,6 +146,25 @@ function main() -> integer {
     failures = failures + check(output_of(plain).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "user create render")
     let dry_run = run_identity(["user", "create", "alice", "--dry-run"])
     failures = failures + check(exit_code_of(dry_run) == 0 and output_of(dry_run).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "user create dry-run")
+    let machine = run_identity(["user", "create", "alice", "--json"])
+    failures = failures + check(exit_code_of(machine) == 0, "user create json exit")
+    let machine_text = output_of(machine).trim_whitespace()
+    match json.decode(machine_text) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    failures = failures + check(json_field_text(fields, "program") == "useradd", "user create json program")
+                    failures = failures + check(json_field_texts(fields, "arguments").join(" ") == "--create-home --shell /bin/bash alice", "user create json arguments")
+                }
+                error(_) => {
+                    failures = failures + check(false, "user create json object")
+                }
+            }
+        }
+        error(_) => {
+            failures = failures + check(false, "user create json decode")
+        }
+    }
     let custom = run_identity(["user", "create", "alice", "--shell", "/bin/zsh", "--groups", "developers,admins"])
     failures = failures + check(output_of(custom).trim_whitespace() == "useradd --create-home --shell /bin/zsh --groups developers,admins alice", "user create options")
     let invalid_name = run_identity(["user", "create", "Alice!"])
