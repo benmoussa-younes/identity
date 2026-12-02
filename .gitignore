@@ -1,0 +1,7 @@
+.local/
+.trees/
+.opencode/
+.codex/
+.env
+.env.*
+*.log
