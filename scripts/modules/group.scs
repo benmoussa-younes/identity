@@ -18,3 +18,9 @@ public function addition_arguments(user_name: string, group_name: string) -> lis
     let mutable arguments: list<string> = ["-a", user_name, group_name]
     return arguments
 }
+
+public function deletion_arguments(name: string) -> list<string> {
+    let mutable arguments: list<string> = []
+    arguments.append(name)
+    return arguments
+}
