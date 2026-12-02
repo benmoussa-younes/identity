@@ -28,6 +28,10 @@ function run_check(name: string, program: string, arguments: list<string>) -> in
     }
 }
 
+function engine_artifact(relative: string) -> boolean {
+    return relative == "gate-run.scs" or relative == "red.scs" or relative.starts_with("accept/")
+}
+
 function script_files() -> result<list<string>, string> {
     let mutable files: list<string> = []
     let root_text = root_path().to_string()
@@ -45,6 +49,9 @@ function script_files() -> result<list<string>, string> {
                     continue
                 }
                 if relative.starts_with(".git/") or relative.starts_with(".trees/") or relative.starts_with(".local/") {
+                    continue
+                }
+                if engine_artifact(relative) {
                     continue
                 }
                 files.append(relative)

@@ -12,6 +12,11 @@ Keep a Changelog; the project follows Semantic Versioning.
 - The scripts skeleton: the `identity` entry, the `cli` module, the gate, the
   tests and the hooks.
 
+### Fixed
+
+- The gate skips the engine artifacts `gate-run.scs`, `red.scs` and `accept/`,
+  so an engine run lints only the project sources.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added
