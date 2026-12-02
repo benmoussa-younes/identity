@@ -18,6 +18,11 @@ Keep a Changelog; the project follows Semantic Versioning.
   `--apply`.
 - The `identity user delete` command: it renders the `userdel` plan by default,
   accepts `--dry-run` as an explicit no-op and runs the plan with `--apply`.
+- The integration tests: `tests/integration.scs` puts fake `useradd`, `userdel`
+  and `groupadd` programs first in `PATH`, so each `--apply` runs the exact
+  argument list, a non-zero exit code is propagated and a dry run never invokes
+  a fake; `tests/run.scs` runs the unit and integration suites, so the gate
+  covers both.
 
 ### Changed
 

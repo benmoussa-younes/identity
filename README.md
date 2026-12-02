@@ -31,8 +31,9 @@ that choice explicitly and exits 0; `--apply` runs the rendered command.
 - `--json` gives a machine-readable plan for an agent.
 - A name, path or mode is validated before any command is rendered.
 - No shell interpolation: the commands are argument lists.
-- Applying a change needs root; tests use fake binaries and never touch the
-  host.
+- Applying a change needs root; the integration tests run fake `useradd`,
+  `userdel` and `groupadd` binaries from `PATH`, never the real tools, so no
+  test touches the host or needs root.
 - A policy apply is a single reviewed plan; a partial apply is refused.
 
 ## Planned commands
@@ -57,7 +58,8 @@ scripts run gate.scs
 
 - The layout is `scripts/bin/identity.scs`, `scripts/commands/` and
   `scripts/modules/`.
-- The checks are `./gate.scs`; the format is `scripts format`.
+- The checks are `./gate.scs`; `tests/run.scs` runs the unit tests and then the
+  integration tests; the format is `scripts format`.
 - The hooks are installed with `scripts run tools/hooks/install.scs`.
 - The rules and the style are `AGENTS.md`, `STYLE.md` and `scripts/AGENTS.md`.
 - The changelog is `CHANGELOG.md`.

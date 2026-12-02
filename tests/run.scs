@@ -2,21 +2,46 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-let root = process.script_path().parent().parent()
-let request = process.request("./tests/unit.scs", []).with_working_directory(root).with_timeout(300000)
-match process.run(request) {
-    ok(completed) => {
-        io.write_standard_output(completed.standard_output)
-        io.write_standard_error(completed.standard_error)
-        if completed.exit_code == 0 {
-            io.write_standard_output_line("PASS tests")
-            process.exit_with_code(0)
+function root_path() -> path {
+    return process.script_path().parent().parent()
+}
+
+function report(name: string, outcome: result<process_result, error>) -> integer {
+    match outcome {
+        ok(completed) => {
+            io.write_standard_output(completed.standard_output)
+            io.write_standard_error(completed.standard_error)
+            if completed.exit_code == 0 {
+                io.write_standard_output_line("PASS {name}")
+                return 0
+            }
+            io.write_standard_error_line("FAIL {name}")
+            return 1
         }
-        io.write_standard_error_line("FAIL tests")
-        process.exit_with_code(1)
-    }
-    error(failure) => {
-        io.write_standard_error_line("FAIL tests: {failure.message}")
-        process.exit_with_code(1)
+        error(failure) => {
+            io.write_standard_error_line("FAIL {name}: {failure.message}")
+            return 1
+        }
     }
 }
+
+function run_unit() -> result<process_result, error> {
+    let request = process.request("./tests/unit.scs", []).with_working_directory(root_path()).with_timeout(600000)
+    return process.run(request)
+}
+
+function run_integration() -> result<process_result, error> {
+    let request = process.request("./tests/integration.scs", []).with_working_directory(root_path()).with_timeout(600000)
+    return process.run(request)
+}
+
+let mutable failures = 0
+failures = failures + report("unit", run_unit())
+failures = failures + report("integration", run_integration())
+
+if failures == 0 {
+    io.write_standard_output_line("PASS tests")
+    process.exit_with_code(0)
+}
+io.write_standard_error_line("FAIL tests")
+process.exit_with_code(1)

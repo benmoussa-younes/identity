@@ -1,0 +1,158 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+function root_path() -> path {
+    return process.script_path().parent().parent()
+}
+
+function check(condition: boolean, name: string, detail: string) -> integer {
+    if condition {
+        io.write_standard_output_line("PASS {name}")
+        return 0
+    }
+    io.write_standard_error_line("FAIL {name}: {detail}")
+    return 1
+}
+
+function fake_program() -> string {
+    let mutable lines: list<string> = []
+    lines.append("#!/usr/bin/env -S scripts run")
+    lines.append("let arguments = process.arguments()")
+    lines.append("let log_path = environment.get_variable(\"IDENTITY_FAKE_LOG\").value_or(\"log\")")
+    lines.append("filesystem.append_file(arguments.join(\" \") + \"\\n\", log_path.to_path()).ignore_error()")
+    lines.append("let code_text = environment.get_variable(\"IDENTITY_FAKE_EXIT_CODE\").value_or(\"0\")")
+    lines.append("process.exit_with_code(code_text.parse_integer().value_or(0))")
+    return lines.join("\n") + "\n"
+}
+
+function install_fake(program: path, source: string) -> integer {
+    match filesystem.write_file_overwrite(source, program) {
+        ok(_) => {
+            match filesystem.set_permissions(program, 0o755) {
+                ok(_) => {
+                    return 0
+                }
+                error(failure) => {
+                    return check(false, "fake permissions {program}", failure.message)
+                }
+            }
+        }
+        error(failure) => {
+            return check(false, "fake write {program}", failure.message)
+        }
+    }
+}
+
+function run_identity(arguments: list<string>, fake: path, log: path, exit_code: string) -> result<process_result, error> {
+    let base_path = environment.get_variable("PATH").value_or("")
+    let mutable overlay: map<string, string> = {}
+    overlay["PATH"] = "{fake}:{base_path}"
+    overlay["IDENTITY_FAKE_LOG"] = log.to_string()
+    overlay["IDENTITY_FAKE_EXIT_CODE"] = exit_code
+    let request = process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment(overlay).with_timeout(120000)
+    return process.run(request)
+}
+
+function arguments_logged(log_path: path) -> list<string> {
+    let text = filesystem.read_file(log_path).value_or("")
+    let trimmed = text.trim_whitespace()
+    if trimmed == "" {
+        return []
+    }
+    return trimmed.split("\n")
+}
+
+function check_apply(name: string, arguments: list<string>, expected: string, fake: path, log: path) -> integer {
+    let outcome = run_identity(arguments, fake, log, "0")
+    match outcome {
+        ok(completed) => {
+            let logged = arguments_logged(log)
+            let mutable failures = 0
+            failures = failures + check(completed.exit_code == 0, "{name} exit", "{completed.exit_code} {completed.standard_error.trim_whitespace()}")
+            failures = failures + check(logged.length() == 1, "{name} once", "{logged.length()} invocation(s)")
+            failures = failures + check(logged.join("|") == expected, "{name} arguments", logged.join("|"))
+            return failures
+        }
+        error(failure) => {
+            return check(false, "{name} run", failure.message)
+        }
+    }
+}
+
+function check_dry_run(name: string, arguments: list<string>, plan: string, fake: path, log: path) -> integer {
+    let outcome = run_identity(arguments, fake, log, "7")
+    match outcome {
+        ok(completed) => {
+            let mutable failures = 0
+            failures = failures + check(completed.exit_code == 0, "{name} exit", "{completed.exit_code} {completed.standard_error.trim_whitespace()}")
+            failures = failures + check(not filesystem.path_exists(log), "{name} skipped the fake", "the fake ran")
+            failures = failures + check(completed.standard_output.trim_whitespace().starts_with(plan), "{name} renders the plan", completed.standard_output.trim_whitespace())
+            return failures
+        }
+        error(failure) => {
+            return check(false, "{name} run", failure.message)
+        }
+    }
+}
+
+function check_exit_code(name: string, arguments: list<string>, expected_code: string, fake: path, log: path) -> integer {
+    let outcome = run_identity(arguments, fake, log, expected_code)
+    match outcome {
+        ok(completed) => {
+            let expected = expected_code.parse_integer().value_or(-1)
+            let logged = arguments_logged(log)
+            let mutable failures = 0
+            failures = failures + check(completed.exit_code == expected, "{name} exit", "{completed.exit_code}")
+            failures = failures + check(logged.length() == 1, "{name} once", "{logged.length()} invocation(s)")
+            return failures
+        }
+        error(failure) => {
+            return check(false, "{name} run", failure.message)
+        }
+    }
+}
+
+function main() -> integer {
+    let mutable failures = 0
+    let fake = match filesystem.make_temporary_directory("identity-integration") {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL integration directory: {failure.message}")
+            return 1
+        }
+    }
+
+    let source = fake_program()
+    failures = failures + install_fake(fake / "useradd", source)
+    failures = failures + install_fake(fake / "userdel", source)
+    failures = failures + install_fake(fake / "groupadd", source)
+
+    failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply.log")
+    failures = failures + check_dry_run(name = "user create default", arguments = ["user", "create", "alice"], plan = "useradd", fake = fake, log = fake / "user-create-default.log")
+    failures = failures + check_dry_run(name = "user create dry-run", arguments = ["user", "create", "alice", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-dry-run.log")
+    failures = failures + check_exit_code(name = "user create exit code", arguments = ["user", "create", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-create-exit.log")
+
+    failures = failures + check_apply(name = "user delete apply", arguments = ["user", "delete", "alice", "--apply"], expected = "alice", fake = fake, log = fake / "user-delete-apply.log")
+    failures = failures + check_dry_run(name = "user delete default", arguments = ["user", "delete", "alice"], plan = "userdel", fake = fake, log = fake / "user-delete-default.log")
+    failures = failures + check_dry_run(name = "user delete dry-run", arguments = ["user", "delete", "alice", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-dry-run.log")
+    failures = failures + check_exit_code(name = "user delete exit code", arguments = ["user", "delete", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-exit.log")
+
+    failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-create-apply.log")
+    failures = failures + check_dry_run(name = "group create default", arguments = ["group", "create", "developers"], plan = "groupadd", fake = fake, log = fake / "group-create-default.log")
+    failures = failures + check_dry_run(name = "group create dry-run", arguments = ["group", "create", "developers", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-dry-run.log")
+    failures = failures + check_exit_code(name = "group create exit code", arguments = ["group", "create", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-create-exit.log")
+
+    filesystem.remove_directory_tree(fake).ignore_error()
+
+    if failures == 0 {
+        io.write_standard_output_line("PASS integration")
+        return 0
+    }
+    io.write_standard_error_line("FAIL integration: {failures} case(s)")
+    return 1
+}
+
+process.exit_with_code(main())
