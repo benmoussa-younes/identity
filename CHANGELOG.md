@@ -15,8 +15,9 @@ Keep a Changelog; the project follows Semantic Versioning.
 ### Changed
 
 - CI installs the pinned `scripts` 0.3.0 release and runs the project gate, so
-  the forge runs the same checks as the laptop; `verify` re-runs the gate from
-  `main` on the pull-request head, so a branch cannot certify itself.
+  the forge runs the same checks as the laptop. The check is a smoke test: a
+  pull request can rewrite its own workflow, so the merge decision rests on the
+  review bound to the head sha and on the gate the agent runs itself.
 
 ### Fixed
 
