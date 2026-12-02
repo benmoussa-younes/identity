@@ -23,6 +23,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install mdformat yamllint
+      - run: pip install mdformat==1.0.0 mdformat-gfm==1.0.0 mdformat_frontmatter==2.2.0 yamllint
       - run: mdformat --check .
       - run: yamllint .
