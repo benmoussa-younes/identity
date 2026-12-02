@@ -60,7 +60,9 @@ match filesystem.make_directory_tree(prefix) {
         process.exit_with_code(1)
     }
 }
-let launcher = "#!/usr/bin/env -S scripts run --no-warnings\n# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>\n# SPDX-License-Identifier: GPL-3.0-or-later\n\nmatch process.run_inherit(process.request(\"{entry}\", process.arguments())) \{\n    ok(exit_code) => \{\n        process.exit_with_code(exit_code)\n    \}\n    error(failure) => \{\n        io.write_standard_error_line(\"identity: \{failure.message\}\")\n        process.exit_with_code(1)\n    \}\n\}\n"
+let copyright_line = "# SPDX-FileCopyright" + "Text: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
+let licence_line = "# SPDX-License" + "-Identifier: GPL-3.0-or-later"
+let launcher = "#!/usr/bin/env -S scripts run --no-warnings\n{copyright_line}\n{licence_line}\n\nmatch process.run_inherit(process.request(\"{entry}\", process.arguments())) \{\n    ok(exit_code) => \{\n        process.exit_with_code(exit_code)\n    \}\n    error(failure) => \{\n        io.write_standard_error_line(\"identity: \{failure.message\}\")\n        process.exit_with_code(1)\n    \}\n\}\n"
 let target = prefix / "identity"
 match filesystem.write_file_overwrite(launcher, target) {
     ok(_) => {}
