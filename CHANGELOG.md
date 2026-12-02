@@ -17,6 +17,11 @@ Keep a Changelog; the project follows Semantic Versioning.
 - The gate skips the engine artifacts `gate-run.scs`, `red.scs` and `accept/`,
   so an engine run lints only the project sources.
 
+### Changed
+
+- CI installs the pinned `scripts` 0.3.0 release and runs the project gate, so
+  the forge runs the same checks as the laptop.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added
