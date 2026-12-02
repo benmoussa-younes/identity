@@ -1,0 +1,43 @@
+# Scripts
+
+The `identity` programs. One entry point, one file per subcommand, one module
+per shared behaviour.
+
+## Layout
+
+- `bin/identity.scs` — the one entry point; it resolves the command from
+  `modules/cli.scs` and runs it.
+- `commands/<domain>/<verb>.scs` — one command, thin: it reads its arguments,
+  calls the modules and prints the plan or the result.
+- `modules/*.scs` — the shared code; a module exports `public` functions only.
+
+## Rules
+
+- A module is imported by relative path with the suffix:
+  `import "../modules/cli.scs" as cli`.
+- A module has no side effect at load time: functions only, no top-level
+  statement.
+- Code carries no comment, except the two SPDX header lines; the header is the
+  first thing after the shebang.
+- A name is a full English word; a function does one thing; a module owns one
+  coherent unit.
+- A command renders a plan by default; `--apply` performs it; `--json` is the
+  machine form.
+- `scripts check --deny-warnings` is the lint; a module is checked with
+  `--module`.
+- `scripts/bin/identity.scs`, `gate.scs` and `tools/hooks/pre-commit.scs` are
+  interpreter launchers. They are checked without `--deny-warnings`
+  (`SCRIPTS-LINT-0001`, recorded here); every other `.scs` file is checked with
+  it.
+- A new command extends the usage text in `modules/cli.scs` in the same change.
+- A secret never enters the repository, an argument list or a prompt.
+
+## Commands
+
+```sh
+scripts run tests/run.scs
+scripts run gate.scs
+scripts run tools/hooks/install.scs
+scripts check --deny-warnings scripts/commands/user/create.scs
+scripts check --module scripts/modules/cli.scs
+```

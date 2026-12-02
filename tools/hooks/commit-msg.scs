@@ -1,0 +1,40 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let arguments = process.arguments()
+if arguments.length() == 0 {
+    process.exit_with_code(0)
+}
+let file = arguments[0].to_path()
+let message = match filesystem.read_file(file) {
+    ok(text) => {
+        text
+    }
+    error(_) => {
+        ""
+    }
+}
+let lines = message.lines()
+let mutable first = ""
+if lines.length() > 0 {
+    match lines.get_at_index(0) {
+        ok(line) => {
+            first = line.trim_whitespace()
+        }
+        error(_) => {}
+    }
+}
+if first == "" {
+    io.write_standard_error_line("commit-msg: the subject is empty")
+    process.exit_with_code(1)
+}
+if first.ends_with(".") {
+    io.write_standard_error_line("commit-msg: the subject ends with a period")
+    process.exit_with_code(1)
+}
+if first.length() > 72 {
+    io.write_standard_error_line("commit-msg: the subject is longer than 72 characters")
+    process.exit_with_code(1)
+}
+process.exit_with_code(0)

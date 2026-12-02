@@ -1,0 +1,99 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../scripts/modules/cli.scs" as cli
+
+function root_path() -> path {
+    return process.script_path().parent().parent()
+}
+
+function check(condition: boolean, name: string) -> integer {
+    if condition {
+        io.write_standard_output_line("PASS {name}")
+        return 0
+    }
+    io.write_standard_error_line("FAIL {name}")
+    return 1
+}
+
+function run_identity(arguments: list<string>) -> map<string, json_value> {
+    let request = process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_timeout(120000)
+    let mutable result: map<string, json_value> = {}
+    result["exit_code"] = json.from_integer(127)
+    result["output"] = json.from_string("")
+    match process.run(request) {
+        ok(completed) => {
+            result["exit_code"] = json.from_integer(completed.exit_code)
+            result["output"] = json.from_string(completed.standard_output + completed.standard_error)
+        }
+        error(failure) => {
+            result["output"] = json.from_string(failure.message)
+        }
+    }
+    return result
+}
+
+function exit_code_of(result: map<string, json_value>) -> integer {
+    match result.get_value("exit_code") {
+        ok(value) => {
+            match value.as_integer() {
+                ok(code) => {
+                    return code
+                }
+                error(_) => {
+                    return -1
+                }
+            }
+        }
+        error(_) => {
+            return -1
+        }
+    }
+}
+
+function output_of(result: map<string, json_value>) -> string {
+    match result.get_value("output") {
+        ok(value) => {
+            match value.as_string() {
+                ok(text) => {
+                    return text
+                }
+                error(_) => {
+                    return ""
+                }
+            }
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function main() -> integer {
+    let mutable failures = 0
+    match cli.command_path(bin = root_path() / "scripts" / "bin" / "identity.scs", arguments = ["user", "create"]) {
+        ok(command) => {
+            failures = failures + check(command.to_string().ends_with("commands/user/create.scs"), "command path")
+        }
+        error(_) => {
+            failures = failures + check(false, "command path")
+        }
+    }
+    let version = run_identity(["version"])
+    failures = failures + check(exit_code_of(version) == 0 and output_of(version).contains("identity 0.1.0"), "version")
+    let help = run_identity(["--help"])
+    failures = failures + check(exit_code_of(help) == 0 and output_of(help).contains("usage: identity"), "help")
+    let unknown = run_identity(["nope"])
+    failures = failures + check(exit_code_of(unknown) == 2, "unknown command")
+    let planned = run_identity(["user", "create"])
+    failures = failures + check(exit_code_of(planned) == 2, "planned command")
+    if failures == 0 {
+        io.write_standard_output_line("PASS tests")
+        return 0
+    }
+    io.write_standard_error_line("FAIL tests: {failures} case(s)")
+    return 1
+}
+
+process.exit_with_code(main())

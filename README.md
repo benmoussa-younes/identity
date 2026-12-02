@@ -10,6 +10,11 @@ read the exact effect before it happens.
 0.1.0 is in development. This repository holds the project skeleton; the
 commands below are the target interface and arrive in the next cards.
 
+## CLI
+
+The entry exists. `identity --help` prints the interface and `identity version`
+prints the version; the domain commands below arrive in the next cards.
+
 ## Safety
 
 - Every command has `--dry-run`; the default prints the exact system commands.
@@ -46,7 +51,8 @@ scripts run gate.scs
 - The layout is `scripts/bin/identity.scs`, `scripts/commands/` and
   `scripts/modules/`.
 - The checks are `./gate.scs`; the format is `scripts format`.
-- The rules and the style are `AGENTS.md` and `STYLE.md`.
+- The hooks are installed with `scripts run tools/hooks/install.scs`.
+- The rules and the style are `AGENTS.md`, `STYLE.md` and `scripts/AGENTS.md`.
 - The changelog is `CHANGELOG.md`.
 
 ## License

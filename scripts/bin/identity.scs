@@ -1,0 +1,59 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../modules/cli.scs" as cli
+
+let arguments = process.arguments()
+
+if arguments.length() == 0 {
+    cli.usage()
+    process.exit_with_code(0)
+}
+
+if arguments[0] == "--help" or arguments[0] == "help" {
+    cli.usage()
+    process.exit_with_code(0)
+}
+
+if arguments[0] == "--version" or arguments[0] == "version" {
+    io.write_standard_output_line("identity 0.1.0")
+    process.exit_with_code(0)
+}
+
+match cli.command_path(bin = process.script_path(), arguments = arguments) {
+    ok(command) => {
+        if not filesystem.path_exists(command) {
+            io.write_standard_error_line("identity: unknown command: {arguments[0]} {arguments[1]}")
+            cli.usage()
+            process.exit_with_code(2)
+        }
+        let offset = cli.arguments_offset(arguments)
+        match arguments.slice(offset, arguments.length() - offset) {
+            ok(rest) => {
+                let mutable request_arguments: list<string> = ["run", command.to_string()]
+                for item in rest {
+                    request_arguments.append(item)
+                }
+                match process.run_inherit(process.request("scripts", request_arguments)) {
+                    ok(exit_code) => {
+                        process.exit_with_code(exit_code)
+                    }
+                    error(failure) => {
+                        io.write_standard_error_line("identity: {failure.message}")
+                        process.exit_with_code(2)
+                    }
+                }
+            }
+            error(_) => {
+                io.write_standard_error_line("identity: cannot read the arguments")
+                process.exit_with_code(2)
+            }
+        }
+    }
+    error(message) => {
+        io.write_standard_error_line("identity: {message}")
+        cli.usage()
+        process.exit_with_code(2)
+    }
+}

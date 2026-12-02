@@ -1,12 +1,12 @@
 version = 1
 
 [[annotations]]
-path = ["README.md", "CHANGELOG.md", "AGENTS.md", "STYLE.md"]
+path = ["README.md", "CHANGELOG.md", "AGENTS.md", "STYLE.md", "scripts/AGENTS.md"]
 SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = [".github/workflows/ci.yml", ".gitignore", ".yamllint"]
+path = [".github/workflows/ci.yml", ".gitignore", ".yamllint", ".mdformat.toml"]
 SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 

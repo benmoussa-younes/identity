@@ -1,0 +1,30 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let root = process.script_path().parent().parent().parent()
+let mutable failures = 0
+for hook in ["pre-commit", "commit-msg"] {
+    let source = root / "tools" / "hooks" / "{hook}.scs"
+    let destination = root / ".git" / "hooks" / hook
+    match filesystem.copy_file_overwrite(source_path = source, destination_path = destination) {
+        ok(_) => {
+            match filesystem.set_permissions(destination, 0o755) {
+                ok(_) => {}
+                error(failure) => {
+                    io.write_standard_error_line("install: {failure.message}")
+                    failures = failures + 1
+                }
+            }
+        }
+        error(failure) => {
+            io.write_standard_error_line("install: {failure.message}")
+            failures = failures + 1
+        }
+    }
+}
+if failures == 0 {
+    io.write_standard_output_line("INSTALLED")
+    process.exit_with_code(0)
+}
+process.exit_with_code(1)
