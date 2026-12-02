@@ -5,7 +5,11 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-02
+
 ### Added
+
+- The initial `identity` project.
 
 - The project skeleton: license, README, changelog, agent rules, style, REUSE
   map and CI.
@@ -48,15 +52,6 @@ Keep a Changelog; the project follows Semantic Versioning.
 - The installer: `tools/install.scs` writes an `identity` launcher into a
   prefix and the integration suite runs the installed command.
 
-### Fixed
-
-- The CI and the gate run the same `reuse` (6.3.0), and the gate prints the
-  version of each tool it uses, so a drift between the laptop and the forge is
-  visible instead of turning into a red merge.
-
-- The installer builds the launcher's licence tags from two parts, so `reuse`
-  does not read a tag inside the installer's string literal.
-
 ### Changed
 
 - CI installs the pinned `scripts` 0.3.0 release and runs the project gate, so
@@ -66,14 +61,16 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ### Fixed
 
+- The CI and the gate run the same `reuse` (6.3.0), and the gate prints the
+  version of each tool it uses, so a drift between the laptop and the forge is
+  visible instead of turning into a red merge.
+
+- The installer builds the launcher's licence tags from two parts, so `reuse`
+  does not read a tag inside the installer's string literal.
+
 - The gate skips the engine artifacts `gate-run.scs`, `red.scs` and `accept/`,
   and they are ignored by git, so neither the lint walk nor `reuse lint` reads
   them.
+
 - A failed check reports the standard output when the standard error is empty,
   so a `reuse` or `mdformat` failure names its cause.
-
-## [0.1.0] - 2026-12-02
-
-### Added
-
-- The initial `identity` project.
