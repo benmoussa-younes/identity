@@ -111,6 +111,8 @@ function main() -> integer {
     let plain = run_identity(["user", "create", "alice"])
     failures = failures + check(exit_code_of(plain) == 0, "user create exit")
     failures = failures + check(output_of(plain).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "user create render")
+    let dry_run = run_identity(["user", "create", "alice", "--dry-run"])
+    failures = failures + check(exit_code_of(dry_run) == 0 and output_of(dry_run).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "user create dry-run")
     let custom = run_identity(["user", "create", "alice", "--shell", "/bin/zsh", "--groups", "developers,admins"])
     failures = failures + check(output_of(custom).trim_whitespace() == "useradd --create-home --shell /bin/zsh --groups developers,admins alice", "user create options")
     let invalid_name = run_identity(["user", "create", "Alice!"])

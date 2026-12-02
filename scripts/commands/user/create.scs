@@ -50,6 +50,9 @@ while index < arguments.length() {
     } else if option == "--apply" {
         apply = true
         index = index + 1
+    } else if option == "--dry-run" {
+        apply = false
+        index = index + 1
     } else {
         refuse("unknown option: {option}")
     }
