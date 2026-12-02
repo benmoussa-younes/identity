@@ -7,13 +7,20 @@ read the exact effect before it happens.
 
 ## Status
 
-0.1.0 is in development. This repository holds the project skeleton; the
-commands below are the target interface and arrive in the next cards.
+0.1.0 is in development. `identity user create` is shipped; the other
+commands in the target interface arrive in the next cards.
 
 ## CLI
 
-The entry exists. `identity --help` prints the interface and `identity version`
-prints the version; the domain commands below arrive in the next cards.
+`identity --help` prints the interface and `identity version` prints the
+version. The shipped command is:
+
+```sh
+identity user create alice --groups developers --shell /bin/bash
+```
+
+It renders the `useradd` command by default. `--dry-run` states that choice
+explicitly and exits 0; `--apply` runs the rendered command.
 
 ## Safety
 
@@ -28,7 +35,6 @@ prints the version; the domain commands below arrive in the next cards.
 ## Planned commands
 
 ```sh
-identity user create alice --groups developers --shell /bin/bash
 identity user delete alice
 identity group create developers
 identity group add alice developers

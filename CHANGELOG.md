@@ -11,6 +11,8 @@ Keep a Changelog; the project follows Semantic Versioning.
   map and CI.
 - The scripts skeleton: the `identity` entry, the `cli` module, the gate, the
   tests and the hooks.
+- The `identity user create` command: it renders the `useradd` plan by default,
+  accepts `--dry-run` as an explicit no-op and runs the plan with `--apply`.
 
 ### Changed
 
