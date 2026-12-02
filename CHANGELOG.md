@@ -9,23 +9,32 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - The project skeleton: license, README, changelog, agent rules, style, REUSE
   map and CI.
+
 - The scripts skeleton: the `identity` entry, the `cli` module, the gate, the
   tests and the hooks.
+
 - The `identity user create` command: it renders the `useradd` plan by default,
   accepts `--dry-run` as an explicit no-op and runs the plan with `--apply`.
+
 - The `identity group create` command: it renders the `groupadd` plan by
   default, accepts `--dry-run` as an explicit no-op and runs the plan with
   `--apply`.
+
 - The `identity user delete` command: it renders the `userdel` plan by default,
   accepts `--dry-run` as an explicit no-op and runs the plan with `--apply`.
+
 - The `identity group add` command: it renders the `gpasswd -a USER GROUP` plan
   by default, accepts `--dry-run` as an explicit no-op and runs the plan with
   `--apply`.
+
 - The integration tests: `tests/integration.scs` puts fake `useradd`, `userdel`,
   `groupadd` and `gpasswd` programs first in `PATH`, so each `--apply` runs the
   exact argument list, a non-zero exit code is propagated and a dry run never
   invokes a fake; `tests/run.scs` runs the unit and integration suites, so the
   gate covers both.
+
+- The installer: `tools/install.scs` writes an `identity` launcher into a
+  prefix and the integration suite runs the installed command.
 
 ### Changed
 
