@@ -203,6 +203,24 @@ function main() -> integer {
     failures = failures + check(output_of(delete_plain).trim_whitespace() == "userdel alice", "user delete render")
     let delete_dry_run = run_identity(["user", "delete", "alice", "--dry-run"])
     failures = failures + check(exit_code_of(delete_dry_run) == 0 and output_of(delete_dry_run).trim_whitespace() == "userdel alice", "user delete dry-run")
+    let delete_machine = run_identity(["user", "delete", "alice", "--json"])
+    failures = failures + check(exit_code_of(delete_machine) == 0, "user delete json exit")
+    match json.decode(output_of(delete_machine).trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    failures = failures + check(json_field_text(fields, "program") == "userdel", "user delete json program")
+                    failures = failures + check(json_field_texts(fields, "arguments").join(" ") == "alice", "user delete json arguments")
+                }
+                error(_) => {
+                    failures = failures + check(false, "user delete json object")
+                }
+            }
+        }
+        error(_) => {
+            failures = failures + check(false, "user delete json decode")
+        }
+    }
     let delete_invalid_name = run_identity(["user", "delete", "Alice!"])
     failures = failures + check(exit_code_of(delete_invalid_name) == 2, "user delete invalid name exit")
     failures = failures + check(output_of(delete_invalid_name).trim_whitespace() == "", "user delete invalid name output")
