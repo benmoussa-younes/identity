@@ -16,6 +16,8 @@ Keep a Changelog; the project follows Semantic Versioning.
 - The `identity group create` command: it renders the `groupadd` plan by
   default, accepts `--dry-run` as an explicit no-op and runs the plan with
   `--apply`.
+- The `identity user delete` command: it renders the `userdel` plan by default,
+  accepts `--dry-run` as an explicit no-op and runs the plan with `--apply`.
 
 ### Changed
 

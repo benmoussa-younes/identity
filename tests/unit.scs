@@ -128,6 +128,15 @@ function main() -> integer {
     failures = failures + check(exit_code_of(group_invalid_name) == 2, "group create invalid name exit")
     failures = failures + check(output_of(group_invalid_name).trim_whitespace() == "", "group create invalid name output")
     failures = failures + check(error_of(group_invalid_name).trim_whitespace() != "", "group create invalid name message")
+    let delete_plain = run_identity(["user", "delete", "alice"])
+    failures = failures + check(exit_code_of(delete_plain) == 0, "user delete exit")
+    failures = failures + check(output_of(delete_plain).trim_whitespace() == "userdel alice", "user delete render")
+    let delete_dry_run = run_identity(["user", "delete", "alice", "--dry-run"])
+    failures = failures + check(exit_code_of(delete_dry_run) == 0 and output_of(delete_dry_run).trim_whitespace() == "userdel alice", "user delete dry-run")
+    let delete_invalid_name = run_identity(["user", "delete", "Alice!"])
+    failures = failures + check(exit_code_of(delete_invalid_name) == 2, "user delete invalid name exit")
+    failures = failures + check(output_of(delete_invalid_name).trim_whitespace() == "", "user delete invalid name output")
+    failures = failures + check(error_of(delete_invalid_name).trim_whitespace() != "", "user delete invalid name message")
     if failures == 0 {
         io.write_standard_output_line("PASS tests")
         return 0
