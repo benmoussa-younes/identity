@@ -42,6 +42,10 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ### Fixed
 
+- The CI and the gate run the same `reuse` (6.3.0), and the gate prints the
+  version of each tool it uses, so a drift between the laptop and the forge is
+  visible instead of turning into a red merge.
+
 - The installer builds the launcher's licence tags from two parts, so `reuse`
   does not read a tag inside the installer's string literal.
 

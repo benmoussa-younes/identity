@@ -36,6 +36,22 @@ function engine_artifact(relative: string) -> boolean {
     return relative == "gate-run.scs" or relative == "red.scs" or relative.starts_with("accept/")
 }
 
+function report_version(name: string, program: string, arguments: list<string>) -> unit {
+    match process.run(process.request(program, arguments).with_working_directory(root_path()).with_timeout(120000)) {
+        ok(completed) => {
+            let first = completed.standard_output.lines()
+            let mutable text = ""
+            if first.length() > 0 {
+                text = first[0].trim_whitespace()
+            }
+            io.write_standard_output_line("TOOL {name} {text}")
+        }
+        error(_) => {
+            io.write_standard_output_line("TOOL {name} missing")
+        }
+    }
+}
+
 function script_files() -> result<list<string>, string> {
     let mutable files: list<string> = []
     let root_text = root_path().to_string()
@@ -86,6 +102,10 @@ function check_script(relative: string) -> integer {
     return format_exit + check_exit
 }
 
+report_version("scripts", "scripts", ["--version"])
+report_version("reuse", "reuse", ["--version"])
+report_version("mdformat", "mdformat", ["--version"])
+report_version("yamllint", "yamllint", ["--version"])
 failures = failures + run_check("tests", "./tests/run.scs", [])
 
 match script_files() {
