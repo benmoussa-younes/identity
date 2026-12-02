@@ -25,3 +25,9 @@ public function creation_arguments(name: string, shell: string, groups: list<str
     arguments.append(name)
     return arguments
 }
+
+public function deletion_arguments(name: string) -> list<string> {
+    let mutable arguments: list<string> = []
+    arguments.append(name)
+    return arguments
+}

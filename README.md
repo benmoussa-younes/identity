@@ -7,9 +7,9 @@ read the exact effect before it happens.
 
 ## Status
 
-0.1.0 is in development. `identity user create` and `identity group create`
-are shipped; the other commands in the target interface arrive in the next
-cards.
+0.1.0 is in development. `identity user create`, `identity group create` and
+`identity user delete` are shipped; the other commands in the target interface
+arrive in the next cards.
 
 ## CLI
 
@@ -18,10 +18,11 @@ version. The shipped commands are:
 
 ```sh
 identity user create alice --groups developers --shell /bin/bash
+identity user delete alice
 identity group create developers
 ```
 
-They render the `useradd` or `groupadd` command by default. `--dry-run` states
+They render the `useradd`, `userdel` or `groupadd` command by default. `--dry-run` states
 that choice explicitly and exits 0; `--apply` runs the rendered command.
 
 ## Safety
@@ -37,7 +38,6 @@ that choice explicitly and exits 0; `--apply` runs the rendered command.
 ## Planned commands
 
 ```sh
-identity user delete alice
 identity group add alice developers
 identity permission set /srv/app --mode 0750 --owner root --group developers
 identity policy plan policy.toml
