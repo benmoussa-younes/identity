@@ -1,0 +1,27 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+public function name_valid(name: string) -> boolean {
+    if name.length() > 32 {
+        return false
+    }
+    match name.matches("^[a-z_][a-z0-9_-]*$") {
+        ok(valid) => {
+            return valid
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function creation_arguments(name: string, shell: string, groups: list<string>) -> list<string> {
+    let mutable arguments: list<string> = ["--create-home", "--shell", shell]
+    if groups.length() > 0 {
+        arguments.append("--groups")
+        arguments.append(groups.join(","))
+    }
+    arguments.append(name)
+    return arguments
+}

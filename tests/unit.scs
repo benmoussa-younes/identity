@@ -22,10 +22,12 @@ function run_identity(arguments: list<string>) -> map<string, json_value> {
     let mutable result: map<string, json_value> = {}
     result["exit_code"] = json.from_integer(127)
     result["output"] = json.from_string("")
+    result["error"] = json.from_string("")
     match process.run(request) {
         ok(completed) => {
             result["exit_code"] = json.from_integer(completed.exit_code)
-            result["output"] = json.from_string(completed.standard_output + completed.standard_error)
+            result["output"] = json.from_string(completed.standard_output)
+            result["error"] = json.from_string(completed.standard_error)
         }
         error(failure) => {
             result["output"] = json.from_string(failure.message)
@@ -70,6 +72,24 @@ function output_of(result: map<string, json_value>) -> string {
     }
 }
 
+function error_of(result: map<string, json_value>) -> string {
+    match result.get_value("error") {
+        ok(value) => {
+            match value.as_string() {
+                ok(text) => {
+                    return text
+                }
+                error(_) => {
+                    return ""
+                }
+            }
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
 function main() -> integer {
     let mutable failures = 0
     match cli.command_path(bin = root_path() / "scripts" / "bin" / "identity.scs", arguments = ["user", "create"]) {
@@ -88,6 +108,15 @@ function main() -> integer {
     failures = failures + check(exit_code_of(unknown) == 2, "unknown command")
     let planned = run_identity(["user", "create"])
     failures = failures + check(exit_code_of(planned) == 2, "planned command")
+    let plain = run_identity(["user", "create", "alice"])
+    failures = failures + check(exit_code_of(plain) == 0, "user create exit")
+    failures = failures + check(output_of(plain).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "user create render")
+    let custom = run_identity(["user", "create", "alice", "--shell", "/bin/zsh", "--groups", "developers,admins"])
+    failures = failures + check(output_of(custom).trim_whitespace() == "useradd --create-home --shell /bin/zsh --groups developers,admins alice", "user create options")
+    let invalid_name = run_identity(["user", "create", "Alice!"])
+    failures = failures + check(exit_code_of(invalid_name) == 2, "user create invalid name exit")
+    failures = failures + check(output_of(invalid_name).trim_whitespace() == "", "user create invalid name output")
+    failures = failures + check(error_of(invalid_name).trim_whitespace() != "", "user create invalid name message")
     if failures == 0 {
         io.write_standard_output_line("PASS tests")
         return 0
