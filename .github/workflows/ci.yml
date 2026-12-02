@@ -10,19 +10,35 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GIT_DEFAULT_HASH: sha256
+      SCRIPTS_VERSION: 0.3.0
+      SCRIPTS_SHA256: ceb83ff59e226644d0b12dbebbfe751145e36118175e055c5e1eead9adb0c7a8
     steps:
-      - uses: actions/checkout@v6.0.3
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
-          ref: ${{ github.head_ref || github.ref_name }}
-      - uses: fsfe/reuse-action@v5
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
-      - run: pip install mdformat==1.0.0 mdformat-gfm==1.0.0 mdformat_frontmatter==2.2.0 yamllint==1.37.1
-      - run: mdformat --check .
-      - run: yamllint .
+      - run: >
+          pip install reuse==5.0.2 mdformat==1.0.0
+          mdformat-gfm==1.0.0 mdformat_frontmatter==2.2.0 yamllint==1.37.1
+      - name: Install the scripts interpreter
+        run: |
+          base="https://github.com/benmoussa-younes/scripts/releases/download/v${SCRIPTS_VERSION}"
+          curl --fail --silent --show-error --location --proto '=https' --retry 3 \
+            --output /tmp/scripts.tar.gz "${base}/scripts_${SCRIPTS_VERSION}_linux-x64.tar.gz"
+          echo "${SCRIPTS_SHA256}  /tmp/scripts.tar.gz" | sha256sum --check --strict
+          tar --extract --gzip --file /tmp/scripts.tar.gz --directory /tmp
+          sudo install --mode 0755 "/tmp/scripts-${SCRIPTS_VERSION}/scripts" /usr/local/bin/scripts
+          scripts --version
+      - run: scripts run --no-warnings gate.scs

@@ -20,7 +20,11 @@ function check(condition: boolean, name: string, detail: string) -> integer {
 function run_check(name: string, program: string, arguments: list<string>) -> integer {
     match process.run(process.request(program, arguments).with_working_directory(root_path()).with_timeout(600000)) {
         ok(completed) => {
-            return check(completed.exit_code == 0, name, completed.standard_error.trim_whitespace())
+            let mutable detail = completed.standard_error.trim_whitespace()
+            if detail == "" {
+                detail = completed.standard_output.trim_whitespace()
+            }
+            return check(completed.exit_code == 0, name, detail)
         }
         error(failure) => {
             return check(false, name, failure.message)

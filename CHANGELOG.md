@@ -12,10 +12,20 @@ Keep a Changelog; the project follows Semantic Versioning.
 - The scripts skeleton: the `identity` entry, the `cli` module, the gate, the
   tests and the hooks.
 
+### Changed
+
+- CI installs the pinned `scripts` 0.3.0 release and runs the project gate, so
+  the forge runs the same checks as the laptop. The check is a smoke test: a
+  pull request can rewrite its own workflow, so the merge decision rests on the
+  review bound to the head sha and on the gate the agent runs itself.
+
 ### Fixed
 
 - The gate skips the engine artifacts `gate-run.scs`, `red.scs` and `accept/`,
-  so an engine run lints only the project sources.
+  and they are ignored by git, so neither the lint walk nor `reuse lint` reads
+  them.
+- A failed check reports the standard output when the standard error is empty,
+  so a `reuse` or `mdformat` failure names its cause.
 
 ## [0.1.0] - 2026-12-02
 
