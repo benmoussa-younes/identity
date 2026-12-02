@@ -9,6 +9,8 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - The project skeleton: license, README, changelog, agent rules, style, REUSE
   map and CI.
+- The scripts skeleton: the `identity` entry, the `cli` module, the gate, the
+  tests and the hooks.
 
 ## [0.1.0] - 2026-12-02
 
