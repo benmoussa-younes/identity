@@ -27,6 +27,10 @@ Keep a Changelog; the project follows Semantic Versioning.
   by default, accepts `--dry-run` as an explicit no-op and runs the plan with
   `--apply`.
 
+- The `identity group delete` command: it renders the `groupdel` plan by
+  default, accepts `--dry-run` as an explicit no-op and runs the plan with
+  `--apply`.
+
 - The `identity user create --json` machine form: it prints one object with the
   `program` and the `arguments` instead of the plain line, and `--apply --json`
   runs the command as usual.

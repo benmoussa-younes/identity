@@ -8,8 +8,8 @@ read the exact effect before it happens.
 ## Status
 
 0.1.0 is in development. `identity user create`, `identity group create`,
-`identity user delete` and `identity group add` are shipped; the other commands
-in the target interface arrive in the next cards.
+`identity user delete`, `identity group add` and `identity group delete` are
+shipped; the other commands in the target interface arrive in the next cards.
 
 ## CLI
 
@@ -21,13 +21,14 @@ identity user create alice --groups developers --shell /bin/bash
 identity user delete alice
 identity group create developers
 identity group add alice developers
+identity group delete developers
 ```
 
-They render the `useradd`, `userdel`, `groupadd` or `gpasswd` command by
-default. `--dry-run` states that choice explicitly and exits 0; `--apply` runs
-the rendered command. `identity user create` also supports `--json`: instead of
-the plain line it prints one object with `program` and `arguments`, and with
-`--apply` it runs the command as usual.
+They render the `useradd`, `userdel`, `groupadd`, `gpasswd` or `groupdel`
+command by default. `--dry-run` states that choice explicitly and exits 0;
+`--apply` runs the rendered command. `identity user create` also supports
+`--json`: instead of the plain line it prints one object with `program` and
+`arguments`, and with `--apply` it runs the command as usual.
 
 ## Install
 
@@ -46,8 +47,8 @@ code through. `rm` removes it.
 - A name, path or mode is validated before any command is rendered.
 - No shell interpolation: the commands are argument lists.
 - Applying a change needs root; the integration tests run fake `useradd`,
-  `userdel`, `groupadd` and `gpasswd` binaries from `PATH`, never the real
-  tools, so no test touches the host or needs root.
+  `userdel`, `groupadd`, `gpasswd` and `groupdel` binaries from `PATH`, never
+  the real tools, so no test touches the host or needs root.
 - A policy apply is a single reviewed plan; a partial apply is refused.
 
 ## Planned commands
