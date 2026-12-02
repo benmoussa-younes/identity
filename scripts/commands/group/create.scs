@@ -1,0 +1,54 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../../modules/group.scs" as group
+
+function refuse(message: string) -> unit {
+    io.write_standard_error_line("identity: {message}")
+    process.exit_with_code(2)
+}
+
+let arguments = process.arguments()
+if arguments.length() == 0 {
+    refuse("group create requires NAME")
+}
+
+let name = arguments[0]
+if not group.name_valid(name) {
+    refuse("invalid group name: {name}")
+}
+
+let mutable apply = false
+let mutable index = 1
+while index < arguments.length() {
+    let option = arguments[index]
+    if option == "--apply" {
+        apply = true
+        index = index + 1
+    } else if option == "--dry-run" {
+        apply = false
+        index = index + 1
+    } else {
+        refuse("unknown option: {option}")
+    }
+}
+
+let creation_arguments = group.creation_arguments(name)
+if not apply {
+    let mutable plan: list<string> = ["groupadd"]
+    for argument in creation_arguments {
+        plan.append(argument)
+    }
+    io.write_standard_output_line(plan.join(" "))
+    process.exit_with_code(0)
+}
+
+match process.run_inherit(process.request("groupadd", creation_arguments)) {
+    ok(exit_code) => {
+        process.exit_with_code(exit_code)
+    }
+    error(failure) => {
+        refuse(failure.message)
+    }
+}

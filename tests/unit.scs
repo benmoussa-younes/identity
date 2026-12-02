@@ -119,6 +119,15 @@ function main() -> integer {
     failures = failures + check(exit_code_of(invalid_name) == 2, "user create invalid name exit")
     failures = failures + check(output_of(invalid_name).trim_whitespace() == "", "user create invalid name output")
     failures = failures + check(error_of(invalid_name).trim_whitespace() != "", "user create invalid name message")
+    let group_plain = run_identity(["group", "create", "developers"])
+    failures = failures + check(exit_code_of(group_plain) == 0, "group create exit")
+    failures = failures + check(output_of(group_plain).trim_whitespace() == "groupadd developers", "group create render")
+    let group_dry_run = run_identity(["group", "create", "developers", "--dry-run"])
+    failures = failures + check(exit_code_of(group_dry_run) == 0 and output_of(group_dry_run).trim_whitespace() == "groupadd developers", "group create dry-run")
+    let group_invalid_name = run_identity(["group", "create", "Dev!"])
+    failures = failures + check(exit_code_of(group_invalid_name) == 2, "group create invalid name exit")
+    failures = failures + check(output_of(group_invalid_name).trim_whitespace() == "", "group create invalid name output")
+    failures = failures + check(error_of(group_invalid_name).trim_whitespace() != "", "group create invalid name message")
     if failures == 0 {
         io.write_standard_output_line("PASS tests")
         return 0

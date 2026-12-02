@@ -13,6 +13,9 @@ Keep a Changelog; the project follows Semantic Versioning.
   tests and the hooks.
 - The `identity user create` command: it renders the `useradd` plan by default,
   accepts `--dry-run` as an explicit no-op and runs the plan with `--apply`.
+- The `identity group create` command: it renders the `groupadd` plan by
+  default, accepts `--dry-run` as an explicit no-op and runs the plan with
+  `--apply`.
 
 ### Changed
 
