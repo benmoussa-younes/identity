@@ -27,6 +27,16 @@ They render the `useradd`, `userdel`, `groupadd` or `gpasswd` command by
 default. `--dry-run` states that choice explicitly and exits 0; `--apply` runs
 the rendered command.
 
+## Install
+
+```sh
+tools/install.scs --prefix "$HOME/.local/bin"
+```
+
+The installer writes a launcher named `identity` into the prefix (default
+`$HOME/.local/bin`); the launcher runs the repository entry and passes the exit
+code through. `rm` removes it.
+
 ## Safety
 
 - Every command has `--dry-run`; the default prints the exact system commands.

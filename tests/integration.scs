@@ -151,6 +151,28 @@ function main() -> integer {
     failures = failures + check_dry_run(name = "group add dry-run", arguments = ["group", "add", "alice", "developers", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run.log")
     failures = failures + check_exit_code(name = "group add exit code", arguments = ["group", "add", "alice", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-add-exit.log")
 
+    let prefix = fake / "bin"
+    let install = process.run(process.request("./tools/install.scs", ["--prefix", prefix.to_string()]).with_timeout(120000))
+    match install {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0, "install exit", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "install run", failure.message)
+        }
+    }
+    let base_path = environment.get_variable("PATH").value_or("")
+    let installed_path = "{prefix}:{base_path}"
+    let installed = process.run(process.request("identity", ["user", "create", "alice"]).with_environment({"PATH": installed_path}).with_timeout(120000))
+    match installed {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "install runs the entry", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "install launcher", failure.message)
+        }
+    }
+
     filesystem.remove_directory_tree(fake).ignore_error()
 
     if failures == 0 {
