@@ -7,20 +7,22 @@ read the exact effect before it happens.
 
 ## Status
 
-0.1.0 is in development. `identity user create` is shipped; the other
-commands in the target interface arrive in the next cards.
+0.1.0 is in development. `identity user create` and `identity group create`
+are shipped; the other commands in the target interface arrive in the next
+cards.
 
 ## CLI
 
 `identity --help` prints the interface and `identity version` prints the
-version. The shipped command is:
+version. The shipped commands are:
 
 ```sh
 identity user create alice --groups developers --shell /bin/bash
+identity group create developers
 ```
 
-It renders the `useradd` command by default. `--dry-run` states that choice
-explicitly and exits 0; `--apply` runs the rendered command.
+They render the `useradd` or `groupadd` command by default. `--dry-run` states
+that choice explicitly and exits 0; `--apply` runs the rendered command.
 
 ## Safety
 
@@ -36,7 +38,6 @@ explicitly and exits 0; `--apply` runs the rendered command.
 
 ```sh
 identity user delete alice
-identity group create developers
 identity group add alice developers
 identity permission set /srv/app --mode 0750 --owner root --group developers
 identity policy plan policy.toml

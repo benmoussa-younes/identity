@@ -1,0 +1,15 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./user.scs" as user
+
+public function name_valid(name: string) -> boolean {
+    return user.name_valid(name)
+}
+
+public function creation_arguments(name: string) -> list<string> {
+    let mutable arguments: list<string> = []
+    arguments.append(name)
+    return arguments
+}
