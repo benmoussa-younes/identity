@@ -5,3 +5,6 @@
 .env
 .env.*
 *.log
+gate-run.scs
+red.scs
+accept/
