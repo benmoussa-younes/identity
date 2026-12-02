@@ -130,6 +130,7 @@ function main() -> integer {
     failures = failures + install_fake(fake / "userdel", source)
     failures = failures + install_fake(fake / "groupadd", source)
     failures = failures + install_fake(fake / "gpasswd", source)
+    failures = failures + install_fake(fake / "groupdel", source)
 
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply.log")
     failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply-json.log")
@@ -151,6 +152,11 @@ function main() -> integer {
     failures = failures + check_dry_run(name = "group add default", arguments = ["group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-default.log")
     failures = failures + check_dry_run(name = "group add dry-run", arguments = ["group", "add", "alice", "developers", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run.log")
     failures = failures + check_exit_code(name = "group add exit code", arguments = ["group", "add", "alice", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-add-exit.log")
+
+    failures = failures + check_apply(name = "group delete apply", arguments = ["group", "delete", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-delete-apply.log")
+    failures = failures + check_dry_run(name = "group delete default", arguments = ["group", "delete", "developers"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-default.log")
+    failures = failures + check_dry_run(name = "group delete dry-run", arguments = ["group", "delete", "developers", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-dry-run.log")
+    failures = failures + check_exit_code(name = "group delete exit code", arguments = ["group", "delete", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-delete-exit.log")
 
     let prefix = fake / "bin"
     let install = process.run(process.request("./tools/install.scs", ["--prefix", prefix.to_string()]).with_timeout(120000))
