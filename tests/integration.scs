@@ -145,16 +145,19 @@ function main() -> integer {
     failures = failures + check_exit_code(name = "user delete exit code", arguments = ["user", "delete", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-exit.log")
 
     failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-create-apply.log")
+    failures = failures + check_apply(name = "group create apply json", arguments = ["group", "create", "developers", "--apply", "--json"], expected = "developers", fake = fake, log = fake / "group-create-apply-json.log")
     failures = failures + check_dry_run(name = "group create default", arguments = ["group", "create", "developers"], plan = "groupadd", fake = fake, log = fake / "group-create-default.log")
     failures = failures + check_dry_run(name = "group create dry-run", arguments = ["group", "create", "developers", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-dry-run.log")
     failures = failures + check_exit_code(name = "group create exit code", arguments = ["group", "create", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-create-exit.log")
 
     failures = failures + check_apply(name = "group add apply", arguments = ["group", "add", "alice", "developers", "--apply"], expected = "-a alice developers", fake = fake, log = fake / "group-add-apply.log")
+    failures = failures + check_apply(name = "group add apply json", arguments = ["group", "add", "alice", "developers", "--apply", "--json"], expected = "-a alice developers", fake = fake, log = fake / "group-add-apply-json.log")
     failures = failures + check_dry_run(name = "group add default", arguments = ["group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-default.log")
     failures = failures + check_dry_run(name = "group add dry-run", arguments = ["group", "add", "alice", "developers", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run.log")
     failures = failures + check_exit_code(name = "group add exit code", arguments = ["group", "add", "alice", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-add-exit.log")
 
     failures = failures + check_apply(name = "group delete apply", arguments = ["group", "delete", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-delete-apply.log")
+    failures = failures + check_apply(name = "group delete apply json", arguments = ["group", "delete", "developers", "--apply", "--json"], expected = "developers", fake = fake, log = fake / "group-delete-apply-json.log")
     failures = failures + check_dry_run(name = "group delete default", arguments = ["group", "delete", "developers"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-default.log")
     failures = failures + check_dry_run(name = "group delete dry-run", arguments = ["group", "delete", "developers", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-dry-run.log")
     failures = failures + check_exit_code(name = "group delete exit code", arguments = ["group", "delete", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-delete-exit.log")

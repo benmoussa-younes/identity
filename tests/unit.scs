@@ -123,6 +123,28 @@ function json_field_texts(fields: map<string, json_value>, name: string) -> list
     return texts
 }
 
+function check_machine(name: string, result: map<string, json_value>, program: string, expected: string) -> integer {
+    let mutable failures = 0
+    failures = failures + check(exit_code_of(result) == 0, "{name} json exit")
+    match json.decode(output_of(result).trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    failures = failures + check(json_field_text(fields, "program") == program, "{name} json program")
+                    failures = failures + check(json_field_texts(fields, "arguments").join(" ") == expected, "{name} json arguments")
+                }
+                error(_) => {
+                    failures = failures + check(false, "{name} json object")
+                }
+            }
+        }
+        error(_) => {
+            failures = failures + check(false, "{name} json decode")
+        }
+    }
+    return failures
+}
+
 function main() -> integer {
     let mutable failures = 0
     match cli.command_path(bin = root_path() / "scripts" / "bin" / "identity.scs", arguments = ["user", "create"]) {
@@ -176,6 +198,8 @@ function main() -> integer {
     failures = failures + check(output_of(group_plain).trim_whitespace() == "groupadd developers", "group create render")
     let group_dry_run = run_identity(["group", "create", "developers", "--dry-run"])
     failures = failures + check(exit_code_of(group_dry_run) == 0 and output_of(group_dry_run).trim_whitespace() == "groupadd developers", "group create dry-run")
+    let group_machine = run_identity(["group", "create", "developers", "--json"])
+    failures = failures + check_machine("group create", group_machine, "groupadd", "developers")
     let group_invalid_name = run_identity(["group", "create", "Dev!"])
     failures = failures + check(exit_code_of(group_invalid_name) == 2, "group create invalid name exit")
     failures = failures + check(output_of(group_invalid_name).trim_whitespace() == "", "group create invalid name output")
@@ -185,6 +209,8 @@ function main() -> integer {
     failures = failures + check(output_of(group_add_plain).trim_whitespace() == "gpasswd -a alice developers", "group add render")
     let group_add_dry_run = run_identity(["group", "add", "alice", "developers", "--dry-run"])
     failures = failures + check(exit_code_of(group_add_dry_run) == 0 and output_of(group_add_dry_run).trim_whitespace() == "gpasswd -a alice developers", "group add dry-run")
+    let group_add_machine = run_identity(["group", "add", "alice", "developers", "--json"])
+    failures = failures + check_machine("group add", group_add_machine, "gpasswd", "-a alice developers")
     let group_add_invalid_name = run_identity(["group", "add", "Alice!", "developers"])
     failures = failures + check(exit_code_of(group_add_invalid_name) == 2, "group add invalid name exit")
     failures = failures + check(output_of(group_add_invalid_name).trim_whitespace() == "", "group add invalid name output")
@@ -194,6 +220,8 @@ function main() -> integer {
     failures = failures + check(output_of(group_delete_plain).trim_whitespace() == "groupdel developers", "group delete render")
     let group_delete_dry_run = run_identity(["group", "delete", "developers", "--dry-run"])
     failures = failures + check(exit_code_of(group_delete_dry_run) == 0 and output_of(group_delete_dry_run).trim_whitespace() == "groupdel developers", "group delete dry-run")
+    let group_delete_machine = run_identity(["group", "delete", "developers", "--json"])
+    failures = failures + check_machine("group delete", group_delete_machine, "groupdel", "developers")
     let group_delete_invalid_name = run_identity(["group", "delete", "Dev!"])
     failures = failures + check(exit_code_of(group_delete_invalid_name) == 2, "group delete invalid name exit")
     failures = failures + check(output_of(group_delete_invalid_name).trim_whitespace() == "", "group delete invalid name output")
