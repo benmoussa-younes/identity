@@ -12,6 +12,9 @@ Keep a Changelog; the project follows Semantic Versioning.
   `program` and the `arguments` instead of the plain line, and `--apply --json`
   runs the command as usual. All five shipped commands now support `--json`.
 
+- The `identity version --json` machine form: it prints one object with the
+  `program` and the `version` instead of the plain line, which is unchanged.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added
