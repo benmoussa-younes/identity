@@ -14,7 +14,8 @@ shipped; the other commands in the target interface arrive in the next cards.
 ## CLI
 
 `identity --help` prints the interface and `identity version` prints the
-version. The shipped commands are:
+version; `identity version --json` prints one object with `program` and
+`version` instead of the plain line. The shipped commands are:
 
 ```sh
 identity user create alice --groups developers --shell /bin/bash
