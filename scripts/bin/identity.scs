@@ -17,7 +17,23 @@ if arguments[0] == "--help" or arguments[0] == "help" {
 }
 
 if arguments[0] == "--version" or arguments[0] == "version" {
-    io.write_standard_output_line("identity 0.1.0")
+    let version_number = "0.1.0"
+    if arguments.length() > 1 and arguments[1] == "--json" {
+        let mutable fields: map<string, json_value> = {}
+        fields["program"] = json.from_string("identity")
+        fields["version"] = json.from_string(version_number)
+        match json.encode(json.object(fields)) {
+            ok(text) => {
+                io.write_standard_output_line(text)
+                process.exit_with_code(0)
+            }
+            error(failure) => {
+                io.write_standard_error_line("identity: {failure.message}")
+                process.exit_with_code(2)
+            }
+        }
+    }
+    io.write_standard_output_line("identity {version_number}")
     process.exit_with_code(0)
 }
 
