@@ -20,6 +20,7 @@ if not group.name_valid(name) {
 }
 
 let mutable apply = false
+let mutable machine = false
 let mutable index = 1
 while index < arguments.length() {
     let option = arguments[index]
@@ -29,6 +30,9 @@ while index < arguments.length() {
     } else if option == "--dry-run" {
         apply = false
         index = index + 1
+    } else if option == "--json" {
+        machine = true
+        index = index + 1
     } else {
         refuse("unknown option: {option}")
     }
@@ -36,6 +40,24 @@ while index < arguments.length() {
 
 let creation_arguments = group.creation_arguments(name)
 if not apply {
+    if machine {
+        let mutable values: list<json_value> = []
+        for argument in creation_arguments {
+            values.append(json.from_string(argument))
+        }
+        let mutable fields: map<string, json_value> = {}
+        fields["program"] = json.from_string("groupadd")
+        fields["arguments"] = json.array(values)
+        match json.encode(json.object(fields)) {
+            ok(text) => {
+                io.write_standard_output_line(text)
+                process.exit_with_code(0)
+            }
+            error(failure) => {
+                refuse(failure.message)
+            }
+        }
+    }
     let mutable plan: list<string> = ["groupadd"]
     for argument in creation_arguments {
         plan.append(argument)
