@@ -26,10 +26,11 @@ identity group delete developers
 
 They render the `useradd`, `userdel`, `groupadd`, `gpasswd` or `groupdel`
 command by default. `--dry-run` states that choice explicitly and exits 0;
-`--apply` runs the rendered command. `identity user create` and
-`identity user delete` also support `--json`: instead of the plain line they
-print one object with `program` and `arguments`, and with `--apply` they run
-the command as usual.
+`--apply` runs the rendered command. `identity user create`,
+`identity user delete`, `identity group create`, `identity group add` and
+`identity group delete` support `--json`: instead of the plain line they print
+one object with `program` and `arguments`; `--apply --json` runs the command
+as usual.
 
 ## Install
 

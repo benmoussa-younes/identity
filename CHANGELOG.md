@@ -5,6 +5,13 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- The `identity group create --json`, `identity group add --json` and
+  `identity group delete --json` machine forms: each prints one object with the
+  `program` and the `arguments` instead of the plain line, and `--apply --json`
+  runs the command as usual. All five shipped commands now support `--json`.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added
