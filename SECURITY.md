@@ -6,14 +6,12 @@
 
 ## Reporting a vulnerability
 
-Report a vulnerability through GitHub Security Advisories: open the
-repository's **Security** tab and choose **Report a vulnerability**. The
-advisory stays private until it is published. Do not open a public issue, pull
-request or discussion with the report.
+Report a vulnerability privately to **younes.benmoussa@bit-crafts.com**. Do not
+open an issue, a pull request or a discussion with the report.
 
-The owner is reachable at **younes.benmoussa@bit-crafts.com** for a report that
-cannot use the advisory form. Do not send a secret, a token or a host credential
-in the first message.
+GitHub Security Advisories is the preferred route where the repository exposes
+it: open the **Security** tab and choose **Report a vulnerability**. This
+private repository does not expose that form, so use email here.
 
 Include the version from `CHANGELOG.md`, the command or file and line, a
 reproduction without a real credential, and the impact you believe it has.
