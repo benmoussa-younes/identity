@@ -5,6 +5,17 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-04
+
+### Fixed
+
+- The published `0.1.1` asset reported `0.1.0`; `0.1.2` corrects the version
+  surfaces (`identity --version`, `identity version --json`, the README and the
+  unit tests). The command behaviour is unchanged apart from the reported
+  version.
+
+## [0.1.1] - 2026-12-03
+
 ### Added
 
 - The `identity group create --json`, `identity group add --json` and
