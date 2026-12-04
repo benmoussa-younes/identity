@@ -17,7 +17,7 @@ if arguments[0] == "--help" or arguments[0] == "help" {
 }
 
 if arguments[0] == "--version" or arguments[0] == "version" {
-    let version_number = "0.1.0"
+    let version_number = "0.1.1"
     if arguments.length() > 1 and arguments[1] == "--json" {
         let mutable fields: map<string, json_value> = {}
         fields["program"] = json.from_string("identity")

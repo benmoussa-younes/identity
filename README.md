@@ -7,7 +7,7 @@ read the exact effect before it happens.
 
 ## Status
 
-0.1.0 is in development. `identity user create`, `identity group create`,
+0.1.1 is the current release. `identity user create`, `identity group create`,
 `identity user delete`, `identity group add` and `identity group delete` are
 shipped; the other commands in the target interface arrive in the next cards.
 

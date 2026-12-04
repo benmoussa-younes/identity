@@ -5,6 +5,8 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-04
+
 ### Added
 
 - The `identity group create --json`, `identity group add --json` and

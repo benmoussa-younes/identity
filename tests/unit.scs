@@ -156,7 +156,7 @@ function main() -> integer {
         }
     }
     let version = run_identity(["version"])
-    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.0", "version")
+    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.1", "version")
     let version_machine = run_identity(["version", "--json"])
     failures = failures + check(exit_code_of(version_machine) == 0, "version json exit")
     match json.decode(output_of(version_machine).trim_whitespace()) {
@@ -164,7 +164,7 @@ function main() -> integer {
             match value.as_map() {
                 ok(fields) => {
                     failures = failures + check(json_field_text(fields, "program") == "identity", "version json program")
-                    failures = failures + check(json_field_text(fields, "version") == "0.1.0", "version json version")
+                    failures = failures + check(json_field_text(fields, "version") == "0.1.1", "version json version")
                 }
                 error(_) => {
                     failures = failures + check(false, "version json object")
