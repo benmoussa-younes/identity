@@ -1,0 +1,10 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+
+public function check(root: path) -> list<string> {
+    let request = process.request("yamllint", ["."]).with_timeout(120000)
+    return repo.execute(root, request, "yamllint")
+}

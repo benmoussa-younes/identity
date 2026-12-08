@@ -1,0 +1,19 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./language.scs" as language
+import "./repo.scs" as repo
+import "./verdict.scs" as verdict
+
+public function check(root: path) -> list<string> {
+    match repo.tracked_files(root) {
+        ok(files) => {
+            let problems = language.format_problems(root, language.script_files(files))
+            return verdict.finding(problems.length() == 0, "format", problems.join("; "))
+        }
+        error(message) => {
+            return verdict.finding(false, "format", message)
+        }
+    }
+}

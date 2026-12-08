@@ -1,0 +1,68 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./verdict.scs" as verdict
+
+public function root_path(script: path) -> path {
+    return script.parent().parent().parent().parent()
+}
+
+public function log_path(root: path, override: string) -> path {
+    if override.trim_whitespace() != "" {
+        return override.to_path()
+    }
+    let requested = environment.get_variable("TMPDIR").value_or("")
+    let mutable base = requested
+    if base.trim_whitespace() == "" {
+        base = "/tmp"
+    }
+    return base.to_path() / "opencode" / root.base_name() / "logs" / "gate.log"
+}
+
+public function tracked_files(root: path) -> result<list<string>, string> {
+    match process.run(process.request("git", ["ls-files", "--cached"]).with_working_directory(root).with_timeout(120000)) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return error("git ls-files exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}")
+            }
+            return ok(completed.standard_output.lines())
+        }
+        error(failure) => {
+            return error("git ls-files: {failure.kind}: {failure.message}")
+        }
+    }
+}
+
+public function execute(root: path, request: run_request, name: string) -> list<string> {
+    match process.run(request.with_working_directory(root)) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                return verdict.finding(true, name, "")
+            }
+            let mutable detail = completed.standard_error.trim_whitespace()
+            if detail == "" {
+                detail = completed.standard_output.trim_whitespace()
+            }
+            return verdict.finding(false, name, "exit {completed.exit_code}: {detail}")
+        }
+        error(failure) => {
+            return verdict.finding(false, name, "cannot run {request.program}: {failure.kind}")
+        }
+    }
+}
+
+public function read_text(root: path, relative: string) -> string {
+    match filesystem.read_file(root / relative) {
+        ok(content) => {
+            return content
+        }
+        error(_failure) => {
+            return ""
+        }
+    }
+}
+
+public function exists(root: path, relative: string) -> boolean {
+    return filesystem.path_exists(root / relative)
+}

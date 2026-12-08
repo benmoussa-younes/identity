@@ -35,7 +35,7 @@ function staged(extension: string) -> list<string> {
 
 function check_script(file: string) -> integer {
     let mutable arguments: list<string> = ["check"]
-    let exempt = file == "scripts/bin/identity.scs" or file == "gate.scs" or file == "tools/hooks/pre-commit.scs"
+    let exempt = file == "scripts/bin/identity.scs" or file == "tools/scripts/binaries/format.scs" or file == "tools/scripts/binaries/lint.scs" or file == "tools/hooks/pre-commit.scs"
     if not exempt {
         arguments.append("--deny-warnings")
     }

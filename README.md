@@ -68,14 +68,14 @@ The project runs with the `scripts` interpreter. Install the interpreter, then
 run the gate:
 
 ```sh
-scripts run gate.scs
+tools/scripts/binaries/gate.scs all
 ```
 
 ## Development
 
 - The layout is `scripts/bin/identity.scs`, `scripts/commands/` and
   `scripts/modules/`.
-- The checks are `./gate.scs`; `tests/run.scs` runs the unit tests and then the
+- The checks are `tools/scripts/binaries/gate.scs`; `tests/run.scs` runs the unit tests and then the
   integration tests; the format is `scripts format`.
 - The hooks are installed with `scripts run tools/hooks/install.scs`.
 - The rules and the style are `AGENTS.md`, `STYLE.md` and `scripts/AGENTS.md`.

@@ -27,8 +27,8 @@ change behind a shell.
   binaries in `PATH`; they never change the host and never need root.
 - The code is GPL-3.0-or-later; the documentation is CC-BY-SA-4.0;
   `REUSE.toml` maps each path.
-- The gate is `./gate.scs`; the format is `scripts format`; the lint is
-  `scripts check --deny-warnings`.
+- The gate is `tools/scripts/binaries/gate.scs`; the format is `scripts format`;
+  the lint is `scripts check --deny-warnings`.
 - A secret never enters the repository, an argument list or a prompt.
 
 ## Layout
@@ -48,5 +48,6 @@ change behind a shell.
 `Gate profile: scripts + mdformat + yamllint`. The `gate` skill names the
 profile's mandatory checks.
 
-The gate is one `.scs` program, `gate.scs`. It runs the formatter checks, the
+The gate is one `.scs` program at `tools/scripts/binaries/gate.scs`, with its
+modules under `tools/scripts/modules/`. It runs the formatter checks, the
 linters, the license check and the tests, and prints one verdict.

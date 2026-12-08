@@ -1,0 +1,35 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+import "./verdict.scs" as verdict
+
+public function check(root: path) -> list<string> {
+    match repo.tracked_files(root) {
+        ok(files) => {
+            let shell_files = files.filter(relative => relative.ends_with(".sh") or relative.ends_with(".bash"))
+            if shell_files.length() == 0 {
+                return verdict.finding(true, "shellcheck (no shell file)", "")
+            }
+            let mutable problems: list<string> = []
+            for relative in shell_files {
+                let request = process.request("shellcheck", [relative]).with_working_directory(root).with_timeout(300000)
+                match process.run(request) {
+                    ok(completed) => {
+                        if completed.exit_code != 0 {
+                            problems.append("{relative}: {completed.standard_output.trim_whitespace()} {completed.standard_error.trim_whitespace()}")
+                        }
+                    }
+                    error(failure) => {
+                        problems.append("{relative}: cannot run shellcheck: {failure.kind}")
+                    }
+                }
+            }
+            return verdict.finding(problems.length() == 0, "shellcheck", problems.join("; "))
+        }
+        error(message) => {
+            return verdict.finding(false, "shellcheck", message)
+        }
+    }
+}
