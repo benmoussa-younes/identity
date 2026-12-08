@@ -38,7 +38,16 @@ function staged(extension: string) -> list<string> {
 function check_script(file: string) -> integer {
     match process.run(process.request("scripts", language.lint_arguments(file)).with_working_directory(root_path()).with_timeout(300000)) {
         ok(completed) => {
-            return check(completed.exit_code == 0, "scripts check {file}", completed.standard_error)
+            if completed.exit_code != 0 {
+                return check(false, "scripts check {file}", completed.standard_error)
+            }
+            if language.launches_interpreter(file) {
+                let unexpected = language.unexpected_warning(completed.standard_error)
+                if unexpected != "" {
+                    return check(false, "scripts check {file}", unexpected)
+                }
+            }
+            return check(true, "scripts check {file}", "")
         }
         error(failure) => {
             return check(false, "scripts check {file}", failure.message)
