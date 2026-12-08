@@ -33,17 +33,20 @@ change behind a shell.
 
 ## Layout
 
-| Path                | Content                         |
+| Path | Content |
 | ------------------- | ------------------------------- |
-| `scripts/bin/`      | the one entry point             |
-| `scripts/commands/` | one file per subcommand         |
-| `scripts/modules/`  | shared code                     |
-| `tests/`            | the unit and integration checks |
-| `docs/`             | the decisions and the runbook   |
-| `tools/`            | the gate helpers and hooks      |
-| `.github/`          | the CI workflow                 |
+| `scripts/bin/` | the one entry point |
+| `scripts/commands/` | one file per subcommand |
+| `scripts/modules/` | shared code |
+| `tests/` | the unit and integration checks |
+| `docs/` | the decisions and the runbook |
+| `tools/` | the gate helpers and hooks |
+| `.github/` | the CI workflow |
 
 ## Gate
+
+`Gate profile: scripts + mdformat + yamllint`. The `gate` skill names the
+profile's mandatory checks.
 
 The gate is one `.scs` program, `gate.scs`. It runs the formatter checks, the
 linters, the license check and the tests, and prints one verdict.
