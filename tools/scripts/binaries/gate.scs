@@ -16,6 +16,24 @@ import "../modules/gate-yaml.scs" as gate_yaml
 import "../modules/repo.scs" as repo
 import "../modules/verdict.scs" as verdict
 
+function usage() -> string {
+    return "usage: gate.scs [all|static|" + contract.mandatory().join("|") + "] [--list] [--help]"
+}
+
+function refuse(message: string, argument: string) -> unit {
+    io.write_standard_error_line("gate: " + message + " " + json.encode(argument).value_or("\"?\""))
+    io.write_standard_error_line(usage())
+    process.exit_with_code(2)
+}
+
+function print_help() -> unit {
+    io.write_standard_output_line(usage())
+    io.write_standard_output_line("  all     every check (default)")
+    io.write_standard_output_line("  static  the checks that do not run the tests")
+    io.write_standard_output_line("  self    every check, then prove the contract")
+    io.write_standard_output_line("  --list  print the mandatory checks")
+}
+
 function run_check(name: string, root: path) -> list<string> {
     if name == "tree" {
         return gate_tree.check(root)
@@ -48,12 +66,48 @@ function run_check(name: string, root: path) -> list<string> {
 }
 
 let root = repo.root_path(process.script_path())
+let mandatory = contract.mandatory()
+let mutable command = "all"
+let mutable selected = false
+for argument in process.arguments() {
+    if argument == "--help" or argument == "-h" or argument == "help" {
+        print_help()
+        process.exit_with_code(0)
+    } else if argument == "--list" {
+        io.write_standard_output_line(mandatory.join(" "))
+        process.exit_with_code(0)
+    } else if argument.starts_with("-") {
+        refuse("unknown option", argument)
+    } else if selected {
+        refuse("one subcommand only", argument)
+    } else if argument != "all" and argument != "static" and not mandatory.contains(argument) {
+        refuse("unknown subcommand", argument)
+    } else {
+        command = argument
+        selected = true
+    }
+}
+
+let full_run = command == "all" or command == "self"
+let static_run = command == "static"
+let mutable selected_names: list<string> = []
+if full_run {
+    for name in mandatory {
+        if name != "self" {
+            selected_names.append(name)
+        }
+    }
+} else if static_run {
+    for name in contract.static_checks() {
+        selected_names.append(name)
+    }
+} else {
+    selected_names.append(command)
+}
+
 let mutable results: list<string> = []
 let mutable executed: list<string> = []
-for name in contract.mandatory() {
-    if name == "self" {
-        continue
-    }
+for name in selected_names {
     let lines = run_check(name, root)
     if lines.length() == 0 {
         results.append("FAIL {name}: no verdict")
@@ -64,8 +118,10 @@ for name in contract.mandatory() {
         }
     }
 }
-for line in gate_self.check(root, executed) {
-    results.append(line)
+if full_run {
+    for line in gate_self.check(root, executed) {
+        results.append(line)
+    }
 }
 for line in results {
     if line.starts_with("FAIL ") {
