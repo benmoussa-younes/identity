@@ -17,7 +17,7 @@ import "../modules/repo.scs" as repo
 import "../modules/verdict.scs" as verdict
 
 function usage() -> string {
-    return "usage: gate.scs [all|static|" + contract.mandatory().join("|") + "] [--list] [--help]"
+    return "usage: gate.scs [all|static|" + contract.mandatory().join("|") + "] [--log <path>] [--list] [--help]"
 }
 
 function refuse(message: string, argument: string) -> unit {
@@ -31,6 +31,7 @@ function print_help() -> unit {
     io.write_standard_output_line("  all     every check (default)")
     io.write_standard_output_line("  static  the checks that do not run the tests")
     io.write_standard_output_line("  self    every check, then prove the contract")
+    io.write_standard_output_line("  --log <path>  write the step log there")
     io.write_standard_output_line("  --list  print the mandatory checks")
 }
 
@@ -69,8 +70,15 @@ let root = repo.root_path(process.script_path())
 let mandatory = contract.mandatory()
 let mutable command = "all"
 let mutable selected = false
+let mutable log_file = ""
+let mutable log_expected = false
 for argument in process.arguments() {
-    if argument == "--help" or argument == "-h" or argument == "help" {
+    if log_expected {
+        log_file = argument
+        log_expected = false
+    } else if argument == "--log" {
+        log_expected = true
+    } else if argument == "--help" or argument == "-h" or argument == "help" {
         print_help()
         process.exit_with_code(0)
     } else if argument == "--list" {
@@ -86,6 +94,9 @@ for argument in process.arguments() {
         command = argument
         selected = true
     }
+}
+if log_expected {
+    refuse("option --log needs a path", "--log")
 }
 
 let full_run = command == "all" or command == "self"
@@ -123,17 +134,32 @@ if full_run {
         results.append(line)
     }
 }
-for line in results {
-    if line.starts_with("FAIL ") {
-        io.write_standard_error_line(line)
-    } else {
-        io.write_standard_output_line(line)
+let log = repo.log_path(root, log_file)
+let mutable log_problem = ""
+match filesystem.make_directory_tree(log.parent()) {
+    ok(_) => {}
+    error(failure) => {
+        log_problem = "cannot create " + log.parent().to_string() + ": " + failure.kind
     }
 }
-let success = verdict.all_passed(results)
-if success {
-    io.write_standard_output_line("VERDICT: PASS")
-} else {
-    io.write_standard_output_line("VERDICT: FAIL")
+if log_problem == "" {
+    match filesystem.write_file_overwrite(results.join("\n") + "\n", log) {
+        ok(_) => {}
+        error(failure) => {
+            log_problem = "cannot write " + log.to_string() + ": " + failure.kind
+        }
+    }
 }
+if log_problem != "" {
+    io.write_standard_error_line("gate: " + verdict.one_line(log_problem))
+}
+let success = verdict.all_passed(results) and log_problem == ""
+let mutable first = verdict.first_failure(results)
+if first == "" {
+    first = log_problem
+}
+if first == "" {
+    first = "unknown"
+}
+io.write_standard_output_line(verdict.verdict_line(success, first, log.to_string()))
 process.exit_with_code(verdict.code(success))
