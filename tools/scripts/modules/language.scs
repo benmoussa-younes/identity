@@ -2,13 +2,13 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-public function is_launcher(relative: string) -> boolean {
+public function launches_interpreter(relative: string) -> boolean {
     return relative == "scripts/bin/identity.scs" or relative == "tools/scripts/binaries/format.scs" or relative == "tools/scripts/binaries/lint.scs" or relative == "tools/hooks/pre-commit.scs"
 }
 
 public function lint_arguments(relative: string) -> list<string> {
     let mutable arguments: list<string> = ["check"]
-    if not is_launcher(relative) {
+    if not launches_interpreter(relative) {
         arguments.append("--deny-warnings")
     }
     if relative.contains("/modules/") {
@@ -62,7 +62,7 @@ function lint_problem(root: path, relative: string) -> string {
             if completed.exit_code != 0 {
                 return "{relative}: exit {completed.exit_code}: {failure_output(completed)}"
             }
-            if not is_launcher(relative) {
+            if not launches_interpreter(relative) {
                 return ""
             }
             let unexpected = unexpected_warning(completed.standard_error)
