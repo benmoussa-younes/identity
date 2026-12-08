@@ -33,15 +33,15 @@ change behind a shell.
 
 ## Layout
 
-| Path | Content |
+| Path                | Content                         |
 | ------------------- | ------------------------------- |
-| `scripts/bin/` | the one entry point |
-| `scripts/commands/` | one file per subcommand |
-| `scripts/modules/` | shared code |
-| `tests/` | the unit and integration checks |
-| `docs/` | the decisions and the runbook |
-| `tools/` | the gate helpers and hooks |
-| `.github/` | the CI workflow |
+| `scripts/bin/`      | the one entry point             |
+| `scripts/commands/` | one file per subcommand         |
+| `scripts/modules/`  | shared code                     |
+| `tests/`            | the unit and integration checks |
+| `docs/`             | the decisions and the runbook   |
+| `tools/`            | the gate helpers and hooks      |
+| `.github/`          | the CI workflow                 |
 
 ## Gate
 
