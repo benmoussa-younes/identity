@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "../scripts/modules/language.scs" as language
+
 function root_path() -> path {
     return process.script_path().parent().parent().parent()
 }
@@ -34,16 +36,7 @@ function staged(extension: string) -> list<string> {
 }
 
 function check_script(file: string) -> integer {
-    let mutable arguments: list<string> = ["check"]
-    let exempt = file == "scripts/bin/identity.scs" or file == "tools/scripts/binaries/format.scs" or file == "tools/scripts/binaries/lint.scs" or file == "tools/hooks/pre-commit.scs"
-    if not exempt {
-        arguments.append("--deny-warnings")
-    }
-    if file.contains("/modules/") {
-        arguments.append("--module")
-    }
-    arguments.append(file)
-    match process.run(process.request("scripts", arguments).with_working_directory(root_path()).with_timeout(300000)) {
+    match process.run(process.request("scripts", language.lint_arguments(file)).with_working_directory(root_path()).with_timeout(300000)) {
         ok(completed) => {
             return check(completed.exit_code == 0, "scripts check {file}", completed.standard_error)
         }
