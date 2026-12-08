@@ -47,7 +47,11 @@ function format_problem(root: path, relative: string) -> string {
             if completed.exit_code == 0 {
                 return ""
             }
-            return "{relative}: {failure_output(completed)}"
+            let detail = failure_output(completed)
+            if detail == "" {
+                return relative
+            }
+            return detail
         }
         error(failure) => {
             return "{relative}: cannot run the format helper: {failure.kind}"
