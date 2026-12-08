@@ -1,0 +1,165 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../modules/contract.scs" as contract
+import "../modules/gate-docs.scs" as gate_docs
+import "../modules/gate-format.scs" as gate_format
+import "../modules/gate-lint.scs" as gate_lint
+import "../modules/gate-licence.scs" as gate_licence
+import "../modules/gate-secrets.scs" as gate_secrets
+import "../modules/gate-self.scs" as gate_self
+import "../modules/gate-shellcheck.scs" as gate_shellcheck
+import "../modules/gate-tests.scs" as gate_tests
+import "../modules/gate-tree.scs" as gate_tree
+import "../modules/gate-yaml.scs" as gate_yaml
+import "../modules/repo.scs" as repo
+import "../modules/verdict.scs" as verdict
+
+function usage() -> string {
+    return "usage: gate.scs [all|static|" + contract.mandatory().join("|") + "] [--log <path>] [--list] [--help]"
+}
+
+function refuse(message: string, argument: string) -> unit {
+    io.write_standard_error_line("gate: " + message + " " + json.encode(argument).value_or("\"?\""))
+    io.write_standard_error_line(usage())
+    process.exit_with_code(2)
+}
+
+function print_help() -> unit {
+    io.write_standard_output_line(usage())
+    io.write_standard_output_line("  all     every check (default)")
+    io.write_standard_output_line("  static  the checks that do not run the tests")
+    io.write_standard_output_line("  self    every check, then prove the contract")
+    io.write_standard_output_line("  --log <path>  write the step log there")
+    io.write_standard_output_line("  --list  print the mandatory checks")
+}
+
+function run_check(name: string, root: path) -> list<string> {
+    if name == "tree" {
+        return gate_tree.check(root)
+    }
+    if name == "secrets" {
+        return gate_secrets.check(root)
+    }
+    if name == "format" {
+        return gate_format.check(root)
+    }
+    if name == "lint" {
+        return gate_lint.check(root)
+    }
+    if name == "tests" {
+        return gate_tests.check(root)
+    }
+    if name == "reuse" {
+        return gate_licence.check(root)
+    }
+    if name == "mdformat" {
+        return gate_docs.check(root)
+    }
+    if name == "yamllint" {
+        return gate_yaml.check(root)
+    }
+    if name == "shellcheck" {
+        return gate_shellcheck.check(root)
+    }
+    return verdict.finding(false, name, "unknown check")
+}
+
+let root = repo.root_path(process.script_path())
+let mandatory = contract.mandatory()
+let mutable command = "all"
+let mutable selected = false
+let mutable log_file = ""
+let mutable log_expected = false
+for argument in process.arguments() {
+    if log_expected {
+        log_file = argument
+        log_expected = false
+    } else if argument == "--log" {
+        log_expected = true
+    } else if argument == "--help" or argument == "-h" or argument == "help" {
+        print_help()
+        process.exit_with_code(0)
+    } else if argument == "--list" {
+        io.write_standard_output_line(mandatory.join(" "))
+        process.exit_with_code(0)
+    } else if argument.starts_with("-") {
+        refuse("unknown option", argument)
+    } else if selected {
+        refuse("one subcommand only", argument)
+    } else if argument != "all" and argument != "static" and not mandatory.contains(argument) {
+        refuse("unknown subcommand", argument)
+    } else {
+        command = argument
+        selected = true
+    }
+}
+if log_expected {
+    refuse("option --log needs a path", "--log")
+}
+
+let full_run = command == "all" or command == "self"
+let static_run = command == "static"
+let mutable selected_names: list<string> = []
+if full_run {
+    for name in mandatory {
+        if name != "self" {
+            selected_names.append(name)
+        }
+    }
+} else if static_run {
+    for name in contract.static_checks() {
+        selected_names.append(name)
+    }
+} else {
+    selected_names.append(command)
+}
+
+let mutable results: list<string> = []
+let mutable executed: list<string> = []
+for name in selected_names {
+    let lines = run_check(name, root)
+    if lines.length() == 0 {
+        results.append("FAIL {name}: no verdict")
+    } else {
+        executed.append(name)
+        for line in lines {
+            results.append(line)
+        }
+    }
+}
+if full_run {
+    for line in gate_self.check(root, executed) {
+        results.append(line)
+    }
+}
+let log = repo.log_path(root, log_file)
+let mutable log_problem = ""
+match filesystem.make_directory_tree(log.parent()) {
+    ok(_) => {}
+    error(failure) => {
+        log_problem = "cannot create " + log.parent().to_string() + ": " + failure.kind
+    }
+}
+if log_problem == "" {
+    match filesystem.write_file_overwrite(results.join("\n") + "\n", log) {
+        ok(_) => {}
+        error(failure) => {
+            log_problem = "cannot write " + log.to_string() + ": " + failure.kind
+        }
+    }
+}
+if log_problem != "" {
+    io.write_standard_error_line("gate: " + verdict.one_line(log_problem))
+}
+let success = verdict.all_passed(results) and log_problem == ""
+let mutable first = verdict.first_failure(results)
+if first == "" {
+    first = log_problem
+}
+if first == "" {
+    first = "unknown"
+}
+io.write_standard_output_line(verdict.verdict_line(success, first, log.to_string()))
+process.exit_with_code(verdict.code(success))

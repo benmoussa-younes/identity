@@ -1,0 +1,50 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+public function finding(passed: boolean, name: string, detail: string) -> list<string> {
+    if passed {
+        return ["PASS {name}"]
+    }
+    let flattened = one_line(detail)
+    if flattened == "" {
+        return ["FAIL {name}"]
+    }
+    return ["FAIL {name}: {flattened}"]
+}
+
+public function one_line(text: string) -> string {
+    return text.replace("\r", " ").replace("\n", " ").replace("\t", " ").trim_whitespace()
+}
+
+public function all_passed(lines: list<string>) -> boolean {
+    for line in lines {
+        if line.starts_with("FAIL ") {
+            return false
+        }
+    }
+    return true
+}
+
+public function first_failure(lines: list<string>) -> string {
+    for line in lines {
+        if line.starts_with("FAIL ") {
+            return line.strip_prefix("FAIL ").trim_whitespace()
+        }
+    }
+    return ""
+}
+
+public function verdict_line(success: boolean, first: string, log: string) -> string {
+    if success {
+        return "VERDICT: PASS"
+    }
+    return "VERDICT: FAIL " + one_line(first) + " (log: " + one_line(log) + ")"
+}
+
+public function code(success: boolean) -> integer {
+    if success {
+        return 0
+    }
+    return 1
+}

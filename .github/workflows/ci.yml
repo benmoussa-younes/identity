@@ -41,4 +41,12 @@ jobs:
           tar --extract --gzip --file /tmp/scripts.tar.gz --directory /tmp
           sudo install --mode 0755 "/tmp/scripts-${SCRIPTS_VERSION}/scripts" /usr/local/bin/scripts
           scripts --version
-      - run: scripts run --no-warnings gate.scs
+      - name: Run the gate
+        run: tools/scripts/binaries/gate.scs all --log "$RUNNER_TEMP/gate.log"
+      - name: Upload the gate log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: gate-log
+          path: ${{ runner.temp }}/gate.log
+          if-no-files-found: warn

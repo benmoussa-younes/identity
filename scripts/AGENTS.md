@@ -25,10 +25,13 @@ per shared behaviour.
   machine form.
 - `scripts check --deny-warnings` is the lint; a module is checked with
   `--module`.
-- `scripts/bin/identity.scs`, `gate.scs` and `tools/hooks/pre-commit.scs` are
-  interpreter launchers. They are checked without `--deny-warnings`
-  (`SCRIPTS-LINT-0001`, recorded here); every other `.scs` file is checked with
-  it.
+- `scripts/bin/identity.scs`, `tools/scripts/binaries/format.scs`,
+  `tools/scripts/binaries/lint.scs` and `tools/hooks/pre-commit.scs` are
+  interpreter launchers. The gate and the hook share one list in
+  `tools/scripts/modules/language.scs`: a launcher is checked without
+  `--deny-warnings` and only `SCRIPTS-LINT-0001` is accepted; every other
+  `.scs` file, the gate included, is checked with `--deny-warnings`, and every
+  module with `--module`.
 - A new command extends the usage text in `modules/cli.scs` in the same change.
 - A secret never enters the repository, an argument list or a prompt.
 
@@ -36,7 +39,7 @@ per shared behaviour.
 
 ```sh
 scripts run tests/run.scs
-scripts run gate.scs
+scripts run tools/scripts/binaries/gate.scs
 scripts run tools/hooks/install.scs
 scripts check --deny-warnings scripts/commands/user/create.scs
 scripts check --module scripts/modules/cli.scs

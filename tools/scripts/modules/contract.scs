@@ -1,0 +1,60 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+public function profile() -> string {
+    return "scripts"
+}
+
+public function mandatory() -> list<string> {
+    return [
+        "tree",
+        "secrets",
+        "format",
+        "lint",
+        "tests",
+        "reuse",
+        "mdformat",
+        "yamllint",
+        "shellcheck",
+        "self"
+    ]
+}
+
+public function static_checks() -> list<string> {
+    return ["tree", "secrets", "format", "lint", "reuse", "mdformat", "yamllint", "shellcheck"]
+}
+
+public function route(name: string) -> string {
+    if name == "tree" {
+        return "gate-tree.scs"
+    }
+    if name == "secrets" {
+        return "gate-secrets.scs"
+    }
+    if name == "format" {
+        return "gate-format.scs"
+    }
+    if name == "lint" {
+        return "gate-lint.scs"
+    }
+    if name == "tests" {
+        return "gate-tests.scs"
+    }
+    if name == "reuse" {
+        return "gate-licence.scs"
+    }
+    if name == "mdformat" {
+        return "gate-docs.scs"
+    }
+    if name == "yamllint" {
+        return "gate-yaml.scs"
+    }
+    if name == "shellcheck" {
+        return "gate-shellcheck.scs"
+    }
+    if name == "self" {
+        return "gate-self.scs"
+    }
+    return ""
+}

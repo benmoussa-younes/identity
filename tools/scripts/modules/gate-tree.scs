@@ -1,0 +1,73 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+import "./verdict.scs" as verdict
+
+function required_files() -> list<string> {
+    return [
+        "AGENTS.md",
+        "CHANGELOG.md",
+        "LICENSE",
+        "LICENSES/CC-BY-SA-4.0.txt",
+        "LICENSES/GPL-3.0-or-later.txt",
+        "README.md",
+        "REUSE.toml",
+        "SECURITY.md",
+        "STYLE.md",
+        "scripts/AGENTS.md",
+        "scripts/bin/identity.scs",
+        "tests/run.scs",
+        "tools/scripts/binaries/format.scs",
+        "tools/scripts/binaries/gate.scs",
+        "tools/scripts/binaries/lint.scs",
+        ".github/workflows/ci.yml"
+    ]
+}
+
+function forbidden_prefixes() -> list<string> {
+    return [".local/", ".opencode/", ".trees/", "bench/", "ci/", "runs/"]
+}
+
+function forbidden_suffixes() -> list<string> {
+    return [".bash", ".cjs", ".js", ".mjs", ".pl", ".py", ".rb", ".sh", ".ts", ".zsh"]
+}
+
+public function check(root: path) -> list<string> {
+    match repo.tracked_files(root) {
+        ok(files) => {
+            let mutable problems: list<string> = []
+            if files.length() == 0 {
+                problems.append("the index is empty")
+            }
+            if files.contains("gate.scs") {
+                problems.append("the root gate.scs still exists")
+            }
+            for relative in required_files() {
+                if not files.contains(relative) {
+                    problems.append("missing {relative}")
+                }
+            }
+            for relative in files {
+                for prefix in forbidden_prefixes() {
+                    if relative.starts_with(prefix) {
+                        problems.append("forbidden path {relative}")
+                    }
+                }
+                for suffix in forbidden_suffixes() {
+                    if relative.ends_with(suffix) {
+                        problems.append("non-scripts program {relative}")
+                    }
+                }
+                if relative == ".DS_Store" or relative.ends_with(".swp") {
+                    problems.append("editor file {relative}")
+                }
+            }
+            return verdict.finding(problems.length() == 0, "tree", problems.join("; "))
+        }
+        error(message) => {
+            return verdict.finding(false, "tree", message)
+        }
+    }
+}
