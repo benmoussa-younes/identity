@@ -21,6 +21,22 @@ Keep a Changelog; the project follows Semantic Versioning.
   `check --brief`, and the unit test asserts each command's `check --effects`
   program list.
 
+- An option may be given once; a repeated option exits 2 with an explicit
+  message.
+
+### Fixed
+
+- The entry validates the command domain and verb against
+  `^[a-z][a-z0-9_-]*$`, normalizes the candidate and requires its real path
+  under `scripts/commands/`; a crafted `..` or `/` no longer runs an arbitrary
+  `.scs` file.
+- The entry is self-contained, so a symlinked entry resolves its real project
+  instead of failing on a relative import.
+- `identity user create` rejects a relative, empty or control-character shell
+  path and an invalid `--groups` member before rendering.
+- The usage text lists every shipped command and marks the permission and
+  policy commands as planned.
+
 ## [0.1.2] - 2026-12-04
 
 ### Fixed

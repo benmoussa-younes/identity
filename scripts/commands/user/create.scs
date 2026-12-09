@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import "../../modules/cli.scs" as command_line
+import "../../modules/group.scs" as group
 import "../../modules/user.scs" as user
 
 function refuse(message: string) -> unit {
@@ -31,11 +32,23 @@ if not user.name_valid(name) {
     refuse("invalid user name: {name}")
 }
 
-let shell = command_line.optional_path(parsed, "shell").value_or("/bin/bash".to_path()).to_string()
+let shell_path = command_line.optional_path(parsed, "shell").value_or("/bin/bash".to_path())
+if not shell_path.is_absolute() {
+    refuse("shell must be an absolute path: {shell_path}")
+}
+let shell = shell_path.to_string()
+if shell.contains("\n") or shell.contains("\r") or shell.contains("\t") {
+    refuse("invalid shell path")
+}
 let mutable groups: list<string> = []
 match command_line.optional_text(parsed, "groups") {
     some(value) => {
         groups = split_groups(value)
+        for member in groups {
+            if not group.name_valid(member) {
+                refuse("invalid group name: {member}")
+            }
+        }
     }
     none => {}
 }

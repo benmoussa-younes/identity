@@ -41,6 +41,20 @@ checked with `--deny-warnings`, and every module with `--module`.
   assert that each command declares exactly its system program (`useradd`,
   `userdel`, `groupadd`, `gpasswd`, `groupdel`).
 
+## Dispatcher hardening
+
+`scripts/bin/identity.scs` has no imports: it inlines the `/proc/self/exe` read
+that the other launchers import from `modules/interpreter.scs`, so a symlinked
+entry resolves its real path before it reads `commands/` and never resolves a
+module against the link directory. The entry accepts only
+`^[a-z][a-z0-9_-]*$` command names, normalizes the candidate and requires its
+real path under `scripts/commands/`; `..`, `/` and a symlink that escapes the
+directory are refused. `user create` rejects a relative, empty or
+control-character shell path and an invalid group member. The usage lists every
+shipped command and marks the permission and policy commands as planned. An
+option may be given once. System tools are resolved from `PATH`; see
+`SECURITY.md`.
+
 ## Not adopted
 
 `http`, `crypto`, `bytes` and `secret` have no caller in `identity`; adding

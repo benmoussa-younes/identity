@@ -5,8 +5,10 @@ per shared behaviour.
 
 ## Layout
 
-- `bin/identity.scs` — the one entry point; it resolves the command from
-  `modules/cli.scs` and runs it.
+- `bin/identity.scs` — the one entry point; it is self-contained (no imports),
+  validates the command name, resolves the command and runs it.
+- `modules/cli.scs` — the command support: the plan record, the enums, the
+  parser, the renderer and the applied-request runner.
 - `commands/<domain>/<verb>.scs` — one command, thin: it reads its arguments,
   calls the modules and prints the plan or the result.
 - `modules/*.scs` — the shared code; a module exports `public` functions,
@@ -38,7 +40,9 @@ per shared behaviour.
   resolves the running interpreter through `/proc/self/exe`; every other
   `.scs` file, the gate included, is checked with `--deny-warnings`, and every
   module with `--module`.
-- A new command extends the usage text in `modules/cli.scs` in the same change.
+- A new command extends the usage text in `bin/identity.scs` in the same change.
+- A command name is `^[a-z][a-z0-9_-]*$` and its resolved real path stays under
+  `commands/`; the entry refuses anything else.
 - A secret never enters the repository, an argument list or a prompt.
 
 ## Commands

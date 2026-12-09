@@ -17,37 +17,6 @@ public enum Output {
     machine
 }
 
-public function usage() -> unit {
-    io.write_standard_output_line("identity — users, groups, permissions and policies")
-    io.write_standard_output_line("")
-    io.write_standard_output_line("usage: identity <command> [arguments]")
-    io.write_standard_output_line("")
-    io.write_standard_output_line("  identity --help")
-    io.write_standard_output_line("  identity version")
-    io.write_standard_output_line("")
-    io.write_standard_output_line("  identity user create NAME [--groups LIST] [--shell PATH] [--apply]")
-    io.write_standard_output_line("  identity group create NAME [--apply]")
-    io.write_standard_output_line("  identity permission set PATH [--mode MODE] [--owner USER] [--group GROUP] [--apply]")
-    io.write_standard_output_line("  identity policy plan FILE")
-    io.write_standard_output_line("  identity policy apply FILE [--apply]")
-}
-
-public function command_path(bin: path, arguments: list<string>) -> result<path, string> {
-    if arguments.length() < 2 {
-        return error("missing command")
-    }
-    let domain = arguments[0]
-    let verb = arguments[1]
-    if domain.starts_with("-") {
-        return error("unknown command: {domain}")
-    }
-    return ok(bin.parent().parent() / "commands" / domain / "{verb}.scs")
-}
-
-public function arguments_offset(arguments: list<string>) -> integer {
-    return 2
-}
-
 public function options(extra: list<cli_option>) -> list<cli_option> {
     let mutable result: list<cli_option> = [
         cli.option("apply", "boolean", false, []),
