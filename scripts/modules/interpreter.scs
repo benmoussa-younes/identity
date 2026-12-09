@@ -1,0 +1,14 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+public function executable_path() -> result<string, string> {
+    match filesystem.read_link("/proc/self/exe".to_path()) {
+        ok(executable) => {
+            return ok(executable.to_string())
+        }
+        error(failure) => {
+            return error(failure.message)
+        }
+    }
+}

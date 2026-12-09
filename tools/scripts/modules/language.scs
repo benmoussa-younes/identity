@@ -33,7 +33,7 @@ function failure_output(completed: process_result) -> string {
 public function unexpected_warning(text: string) -> string {
     for line in text.lines() {
         let trimmed = line.trim_whitespace()
-        if trimmed.starts_with("warning[") and not trimmed.starts_with("warning[SCRIPTS-LINT-0001]") {
+        if trimmed.starts_with("warning[") and not trimmed.starts_with("warning[SCRIPTS-LINT-0004]") {
             return trimmed
         }
     }

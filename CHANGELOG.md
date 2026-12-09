@@ -5,6 +5,14 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- The project runs on `scripts` 0.6.0. The reserved `cli` import alias is
+  renamed to `command_line`, and the four interpreter launchers resolve the
+  running binary through `/proc/self/exe`; the gate accepts exactly
+  `SCRIPTS-LINT-0004` on those four files, because 0.6.0 refuses a literal
+  `scripts` and warns on a computed program.
+
 ## [0.1.2] - 2026-12-04
 
 ### Fixed

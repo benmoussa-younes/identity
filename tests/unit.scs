@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import "../scripts/modules/cli.scs" as cli
+import "../scripts/modules/cli.scs" as command_line
 
 function root_path() -> path {
     return process.script_path().parent().parent()
@@ -147,7 +147,7 @@ function check_machine(name: string, result: map<string, json_value>, program: s
 
 function main() -> integer {
     let mutable failures = 0
-    match cli.command_path(bin = root_path() / "scripts" / "bin" / "identity.scs", arguments = ["user", "create"]) {
+    match command_line.command_path(bin = root_path() / "scripts" / "bin" / "identity.scs", arguments = ["user", "create"]) {
         ok(command) => {
             failures = failures + check(command.to_string().ends_with("commands/user/create.scs"), "command path")
         }

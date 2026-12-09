@@ -64,8 +64,8 @@ identity policy apply policy.toml
 
 ## Install
 
-The project runs with the `scripts` interpreter. Install the interpreter, then
-run the gate:
+The project runs with the `scripts` interpreter 0.6.0 or later. Install the
+interpreter, then run the gate:
 
 ```sh
 tools/scripts/binaries/gate.scs all

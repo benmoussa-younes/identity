@@ -2,17 +2,18 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import "../modules/cli.scs" as cli
+import "../modules/cli.scs" as command_line
+import "../modules/interpreter.scs" as interpreter
 
 let arguments = process.arguments()
 
 if arguments.length() == 0 {
-    cli.usage()
+    command_line.usage()
     process.exit_with_code(0)
 }
 
 if arguments[0] == "--help" or arguments[0] == "help" {
-    cli.usage()
+    command_line.usage()
     process.exit_with_code(0)
 }
 
@@ -37,26 +38,34 @@ if arguments[0] == "--version" or arguments[0] == "version" {
     process.exit_with_code(0)
 }
 
-match cli.command_path(bin = process.script_path(), arguments = arguments) {
+match command_line.command_path(bin = process.script_path(), arguments = arguments) {
     ok(command) => {
         if not filesystem.path_exists(command) {
             io.write_standard_error_line("identity: unknown command: {arguments[0]} {arguments[1]}")
-            cli.usage()
+            command_line.usage()
             process.exit_with_code(2)
         }
-        let offset = cli.arguments_offset(arguments)
+        let offset = command_line.arguments_offset(arguments)
         match arguments.slice(offset, arguments.length() - offset) {
             ok(rest) => {
                 let mutable request_arguments: list<string> = ["run", command.to_string()]
                 for item in rest {
                     request_arguments.append(item)
                 }
-                match process.run_inherit(process.request("scripts", request_arguments)) {
-                    ok(exit_code) => {
-                        process.exit_with_code(exit_code)
+                match interpreter.executable_path() {
+                    ok(program) => {
+                        match process.run_inherit(process.request(program, request_arguments)) {
+                            ok(exit_code) => {
+                                process.exit_with_code(exit_code)
+                            }
+                            error(failure) => {
+                                io.write_standard_error_line("identity: {failure.message}")
+                                process.exit_with_code(2)
+                            }
+                        }
                     }
-                    error(failure) => {
-                        io.write_standard_error_line("identity: {failure.message}")
+                    error(message) => {
+                        io.write_standard_error_line("identity: {message}")
                         process.exit_with_code(2)
                     }
                 }
@@ -69,7 +78,7 @@ match cli.command_path(bin = process.script_path(), arguments = arguments) {
     }
     error(message) => {
         io.write_standard_error_line("identity: {message}")
-        cli.usage()
+        command_line.usage()
         process.exit_with_code(2)
     }
 }
