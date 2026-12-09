@@ -5,6 +5,8 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-09
+
 ### Changed
 
 - The project runs on `scripts` 0.6.0. The reserved `cli` import alias is
