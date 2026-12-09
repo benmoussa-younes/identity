@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import "../scripts/modules/cli.scs" as command_line
+import "../tools/scripts/modules/language.scs" as language
 
 function root_path() -> path {
     return process.script_path().parent().parent()
@@ -212,6 +213,8 @@ function main() -> integer {
     failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "groupadd", "effects group create")
     failures = failures + check(effects_programs("scripts/commands/group/add.scs").join(",") == "gpasswd", "effects group add")
     failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "groupdel", "effects group delete")
+    failures = failures + check(language.unexpected_warning("tools/x.scs:8:13: warning[SCRIPTS-LINT-0013]: unused") != "", "brief warning detected")
+    failures = failures + check(language.unexpected_warning("tools/x.scs:8:13: warning[SCRIPTS-LINT-0004]: computed") == "", "brief launcher warning accepted")
     let version = run_identity(["version"])
     failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.2", "version")
     let version_machine = run_identity(["version", "--json"])
