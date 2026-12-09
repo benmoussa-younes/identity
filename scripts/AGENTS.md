@@ -17,7 +17,7 @@ per shared behaviour.
 - A module is imported by relative path with the suffix:
   `import "../modules/cli.scs" as command_line`; `cli` is the intrinsic parser,
   not an alias.
-- A module has no side effect at load time: functions only, no top-level
+- A module has no side effect at load time: declarations only, no top-level
   statement.
 - Code carries no comment, except the two SPDX header lines; the header is the
   first thing after the shebang.
