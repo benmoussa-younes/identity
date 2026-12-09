@@ -20,3 +20,18 @@ reproduction without a real credential, and the impact you believe it has.
 
 The current `0.1.x` line is supported. A fix ships on `main` after the gate; an
 older line is not maintained.
+
+## Trusted PATH
+
+`identity` launches `useradd`, `userdel`, `groupadd`, `gpasswd` and `groupdel`
+from `PATH`. A caller-controlled `PATH` runs a different binary with the
+caller's privileges; run `identity` with a trusted `PATH`, especially as root.
+`sudo`'s `secure_path` is the mitigation for the applied path. The unit and
+integration tests use a fake `PATH` deliberately; that is a test facility, not
+a user configuration.
+
+## Command dispatch
+
+The entry accepts only `^[a-z][a-z0-9_-]*$` command names, normalizes the
+command path and requires its real path under `scripts/commands/`. A `..` or
+`/` in the domain or verb is refused before any file is read.

@@ -2,17 +2,27 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "../../../scripts/modules/interpreter.scs" as interpreter
+
 let arguments = process.arguments()
 if arguments.length() != 1 {
     io.write_standard_error_line("format: one file expected")
     process.exit_with_code(2)
 }
-match process.run_inherit(process.request("scripts", ["format", "--check", arguments[0]])) {
-    ok(exit_code) => {
-        process.exit_with_code(exit_code)
+match interpreter.executable_path() {
+    ok(program) => {
+        match process.run_inherit(process.request(program, ["format", "--check", arguments[0]])) {
+            ok(exit_code) => {
+                process.exit_with_code(exit_code)
+            }
+            error(failure) => {
+                io.write_standard_error_line("format: {failure.message}")
+                process.exit_with_code(1)
+            }
+        }
     }
-    error(failure) => {
-        io.write_standard_error_line("format: {failure.message}")
+    error(message) => {
+        io.write_standard_error_line("format: {message}")
         process.exit_with_code(1)
     }
 }

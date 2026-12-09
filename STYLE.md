@@ -8,7 +8,8 @@ The formatter and the linter own the layout; this file records the choices.
   tab, no trailing space, four spaces per open brace.
 - `scripts check --deny-warnings` must pass; a module is checked with
   `--module`.
-- A module exports `public` functions only and has no statement at load time.
+- A module exports `public` functions, records and enums only and has no
+  statement at load time.
 - An import is a relative path with the `.scs` suffix.
 - A `result` is consumed by an explicit `match`; a read returns a default, a
   write returns the result.

@@ -115,12 +115,22 @@ function check_exit_code(name: string, arguments: list<string>, expected_code: s
 
 function main() -> integer {
     let mutable failures = 0
-    let fake = match filesystem.make_temporary_directory("identity-integration") {
+    let fake_handle = match filesystem.create_temporary_directory("identity-integration") {
         ok(directory) => {
             directory
         }
         error(failure) => {
             io.write_standard_error_line("FAIL integration directory: {failure.message}")
+            return 1
+        }
+    }
+    let fake = match fake_handle.path() {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL integration directory: {failure.message}")
+            fake_handle.release().ignore_error()
             return 1
         }
     }
@@ -184,7 +194,7 @@ function main() -> integer {
         }
     }
 
-    filesystem.remove_directory_tree(fake).ignore_error()
+    fake_handle.release().ignore_error()
 
     if failures == 0 {
         io.write_standard_output_line("PASS integration")

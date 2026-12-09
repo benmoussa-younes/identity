@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import "../scripts/modules/cli.scs" as cli
+import "../tools/scripts/modules/language.scs" as language
 
 function root_path() -> path {
     return process.script_path().parent().parent()
@@ -145,18 +145,133 @@ function check_machine(name: string, result: map<string, json_value>, program: s
     return failures
 }
 
-function main() -> integer {
-    let mutable failures = 0
-    match cli.command_path(bin = root_path() / "scripts" / "bin" / "identity.scs", arguments = ["user", "create"]) {
-        ok(command) => {
-            failures = failures + check(command.to_string().ends_with("commands/user/create.scs"), "command path")
+function effects_programs(relative: string) -> list<string> {
+    let request = process.request("./tools/scripts/binaries/effects.scs", [relative]).with_working_directory(root_path()).with_timeout(120000)
+    match process.run(request) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return []
+            }
+            match json.decode(completed.standard_output.trim_whitespace()) {
+                ok(document) => {
+                    match document.as_map() {
+                        ok(fields) => {
+                            match fields.get_value("programs") {
+                                ok(value) => {
+                                    match value.as_list() {
+                                        ok(entries) => {
+                                            let mutable result: list<string> = []
+                                            for entry in entries {
+                                                match entry.as_string() {
+                                                    ok(text) => {
+                                                        result.append(text)
+                                                    }
+                                                    error(_) => {}
+                                                }
+                                            }
+                                            return result
+                                        }
+                                        error(_) => {
+                                            return []
+                                        }
+                                    }
+                                }
+                                error(_) => {
+                                    return []
+                                }
+                            }
+                        }
+                        error(_) => {
+                            return []
+                        }
+                    }
+                }
+                error(_) => {
+                    return []
+                }
+            }
         }
         error(_) => {
-            failures = failures + check(false, "command path")
+            return []
         }
     }
+}
+
+function control_character() -> string {
+    match json.decode("\"\\u001b\"") {
+        ok(value) => {
+            match value.as_string() {
+                ok(text) => {
+                    return text
+                }
+                error(_) => {
+                    return ""
+                }
+            }
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function c1_character() -> string {
+    match json.decode("\"\\u009b\"") {
+        ok(value) => {
+            match value.as_string() {
+                ok(text) => {
+                    return text
+                }
+                error(_) => {
+                    return ""
+                }
+            }
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function check_symlinked_entry() -> integer {
+    let link = "/tmp/identity-unit-entry-link".to_path()
+    filesystem.remove_file(link).ignore_error()
+    match filesystem.make_symbolic_link(target_path = root_path() / "scripts" / "bin" / "identity.scs", link_path = link) {
+        ok(_) => {
+            let request = process.request("/tmp/identity-unit-entry-link", ["version"]).with_working_directory(root_path()).with_timeout(120000)
+            let mutable result = 0
+            match process.run(request) {
+                ok(completed) => {
+                    result = check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "identity 0.1.3", "symlinked entry version [exit={completed.exit_code}] [err={completed.standard_error.trim_whitespace()}]")
+                }
+                error(failure) => {
+                    result = check(false, "symlinked entry launch: {failure.message}")
+                }
+            }
+            filesystem.remove_file(link).ignore_error()
+            return result
+        }
+        error(failure) => {
+            return check(false, "symlink create: {failure.message}")
+        }
+    }
+}
+
+function main() -> integer {
+    let mutable failures = 0
+    failures = failures + check(exit_code_of(run_identity(["..", "modules/cli"])) == 2, "traversal domain rejected")
+    failures = failures + check(exit_code_of(run_identity(["../modules", "cli"])) == 2, "traversal domain slash rejected")
+    failures = failures + check(exit_code_of(run_identity(["user", "../../modules/cli"])) == 2, "traversal verb rejected")
+    failures = failures + check(check_symlinked_entry() == 0, "symlinked entry")
+    failures = failures + check(effects_programs("scripts/commands/user/create.scs").join(",") == "useradd", "effects user create")
+    failures = failures + check(effects_programs("scripts/commands/user/delete.scs").join(",") == "userdel", "effects user delete")
+    failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "groupadd", "effects group create")
+    failures = failures + check(effects_programs("scripts/commands/group/add.scs").join(",") == "gpasswd", "effects group add")
+    failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "groupdel", "effects group delete")
+    failures = failures + check(language.unexpected_warning("tools/x.scs:8:13: warning[SCRIPTS-LINT-0013]: unused") != "", "brief warning detected")
+    failures = failures + check(language.unexpected_warning("tools/x.scs:8:13: warning[SCRIPTS-LINT-0004]: computed") == "", "brief launcher warning accepted")
     let version = run_identity(["version"])
-    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.2", "version")
+    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.3", "version")
     let version_machine = run_identity(["version", "--json"])
     failures = failures + check(exit_code_of(version_machine) == 0, "version json exit")
     match json.decode(output_of(version_machine).trim_whitespace()) {
@@ -164,7 +279,7 @@ function main() -> integer {
             match value.as_map() {
                 ok(fields) => {
                     failures = failures + check(json_field_text(fields, "program") == "identity", "version json program")
-                    failures = failures + check(json_field_text(fields, "version") == "0.1.2", "version json version")
+                    failures = failures + check(json_field_text(fields, "version") == "0.1.3", "version json version")
                 }
                 error(_) => {
                     failures = failures + check(false, "version json object")
@@ -177,10 +292,37 @@ function main() -> integer {
     }
     let help = run_identity(["--help"])
     failures = failures + check(exit_code_of(help) == 0 and output_of(help).contains("usage: identity"), "help")
+    failures = failures + check(output_of(help).contains("identity user delete"), "help lists user delete")
+    failures = failures + check(output_of(help).contains("identity group add"), "help lists group add")
+    failures = failures + check(output_of(help).contains("identity group delete"), "help lists group delete")
+    failures = failures + check(output_of(help).contains("(planned)"), "help marks planned commands")
+    failures = failures + check(exit_code_of(run_identity(["permission", "set", "/tmp/x"])) == 2, "planned permission command")
     let unknown = run_identity(["nope"])
     failures = failures + check(exit_code_of(unknown) == 2, "unknown command")
     let planned = run_identity(["user", "create"])
     failures = failures + check(exit_code_of(planned) == 2, "planned command")
+    failures = failures + check(exit_code_of(run_identity(["user", "create", "alice", "--groups", "bad group"])) == 2, "invalid group member rejected")
+    failures = failures + check(exit_code_of(run_identity(["user", "create", "alice", "--shell", "relative-shell"])) == 2, "relative shell rejected")
+    failures = failures + check(exit_code_of(run_identity(["user", "create", "alice", "--shell", ""])) == 2, "empty shell rejected")
+    failures = failures + check(exit_code_of(run_identity(["user", "create", "alice", "--shell", "/bin/zsh\nid"])) == 2, "control character shell rejected")
+    let escape_shell = run_identity(["user", "create", "alice", "--shell", "/bin/bash" + control_character()])
+    failures = failures + check(exit_code_of(escape_shell) == 2, "escape shell rejected")
+    failures = failures + check(not error_of(escape_shell).contains(control_character()), "shell error does not echo control")
+    let control_group = run_identity(["group", "create", control_character() + "bad"])
+    failures = failures + check(exit_code_of(control_group) == 2, "control group name rejected")
+    failures = failures + check(not error_of(control_group).contains(control_character()), "group error does not echo control")
+    failures = failures + check(exit_code_of(run_identity(["user", "create", "alice", "--json", "--json"])) == 2, "repeated option rejected")
+    failures = failures + check(exit_code_of(run_identity(["version", "--json", "--json"])) == 2, "version repetition rejected")
+    failures = failures + check(exit_code_of(run_identity(["version", "extra"])) == 2, "version extra argument rejected")
+    let parse_escape = run_identity(["user", "create", "alice", "--bogus" + control_character()])
+    failures = failures + check(exit_code_of(parse_escape) == 2, "parser control argument rejected")
+    failures = failures + check(not error_of(parse_escape).contains(control_character()), "parser error does not echo control")
+    let c1_shell = run_identity(["user", "create", "alice", "--shell", "/bin/bash" + c1_character()])
+    failures = failures + check(exit_code_of(c1_shell) == 2, "C1 shell rejected")
+    failures = failures + check(not error_of(c1_shell).contains(c1_character()), "C1 shell not echoed")
+    let c1_parser = run_identity(["user", "create", "alice", "--bogus" + c1_character()])
+    failures = failures + check(exit_code_of(c1_parser) == 2, "C1 parser argument rejected")
+    failures = failures + check(not error_of(c1_parser).contains(c1_character()), "C1 parser error not echoed")
     let plain = run_identity(["user", "create", "alice"])
     failures = failures + check(exit_code_of(plain) == 0, "user create exit")
     failures = failures + check(output_of(plain).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "user create render")

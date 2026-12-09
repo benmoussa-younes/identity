@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "../../scripts/modules/interpreter.scs" as interpreter
 import "../scripts/modules/language.scs" as language
 
 function root_path() -> path {
@@ -36,32 +37,46 @@ function staged(extension: string) -> list<string> {
 }
 
 function check_script(file: string) -> integer {
-    match process.run(process.request("scripts", language.lint_arguments(file)).with_working_directory(root_path()).with_timeout(300000)) {
-        ok(completed) => {
-            if completed.exit_code != 0 {
-                return check(false, "scripts check {file}", completed.standard_error)
-            }
-            if language.launches_interpreter(file) {
-                let unexpected = language.unexpected_warning(completed.standard_error)
-                if unexpected != "" {
-                    return check(false, "scripts check {file}", unexpected)
+    match interpreter.executable_path() {
+        ok(program) => {
+            match process.run(process.request(program, language.human_lint_arguments(file)).with_working_directory(root_path()).with_timeout(300000)) {
+                ok(completed) => {
+                    if completed.exit_code != 0 {
+                        return check(false, "scripts check {file}", completed.standard_error)
+                    }
+                    if language.launches_interpreter(file) {
+                        let unexpected = language.unexpected_warning(completed.standard_error)
+                        if unexpected != "" {
+                            return check(false, "scripts check {file}", unexpected)
+                        }
+                    }
+                    return check(true, "scripts check {file}", "")
+                }
+                error(failure) => {
+                    return check(false, "scripts check {file}", failure.message)
                 }
             }
-            return check(true, "scripts check {file}", "")
         }
-        error(failure) => {
-            return check(false, "scripts check {file}", failure.message)
+        error(message) => {
+            return check(false, "scripts check {file}", message)
         }
     }
 }
 
 function check_format(file: string) -> integer {
-    match process.run(process.request("scripts", ["format", "--check", file]).with_working_directory(root_path()).with_timeout(300000)) {
-        ok(completed) => {
-            return check(completed.exit_code == 0, "scripts format {file}", completed.standard_error)
+    match interpreter.executable_path() {
+        ok(program) => {
+            match process.run(process.request(program, ["format", "--check", file]).with_working_directory(root_path()).with_timeout(300000)) {
+                ok(completed) => {
+                    return check(completed.exit_code == 0, "scripts format {file}", completed.standard_error)
+                }
+                error(failure) => {
+                    return check(false, "scripts format {file}", failure.message)
+                }
+            }
         }
-        error(failure) => {
-            return check(false, "scripts format {file}", failure.message)
+        error(message) => {
+            return check(false, "scripts format {file}", message)
         }
     }
 }

@@ -7,7 +7,7 @@ read the exact effect before it happens.
 
 ## Status
 
-0.1.2 is the current release. `identity user create`, `identity group create`,
+0.1.3 is the current release. `identity user create`, `identity group create`,
 `identity user delete`, `identity group add` and `identity group delete` are
 shipped; the other commands in the target interface arrive in the next cards.
 
@@ -25,9 +25,11 @@ identity group add alice developers
 identity group delete developers
 ```
 
-They render the `useradd`, `userdel`, `groupadd`, `gpasswd` or `groupdel`
-command by default. `--dry-run` states that choice explicitly and exits 0;
-`--apply` runs the rendered command. `identity user create`,
+Each command accepts `--help` and prints its generated synopsis. They render
+the `useradd`, `userdel`, `groupadd`, `gpasswd` or `groupdel` command by
+default. `--dry-run` states that choice explicitly and exits 0;
+`--apply` runs the rendered command. If both are given, `--dry-run` wins.
+An option may be given once; a repetition exits 2. `identity user create`,
 `identity user delete`, `identity group create`, `identity group add` and
 `identity group delete` support `--json`: instead of the plain line they print
 one object with `program` and `arguments`; `--apply --json` runs the command
@@ -41,14 +43,19 @@ tools/install.scs --prefix "$HOME/.local/bin"
 
 The installer writes a launcher named `identity` into the prefix (default
 `$HOME/.local/bin`); the launcher runs the repository entry and passes the exit
-code through. `rm` removes it.
+code through. The entry is self-contained, so a symlink to it resolves its own
+project. `rm` removes it.
 
 ## Safety
 
 - Every command has `--dry-run`; the default prints the exact system commands.
 - `--json` gives a machine-readable plan for an agent.
-- A name, path or mode is validated before any command is rendered.
+- A command name, a user or group name, a shell path and a mode are validated
+  before any command is rendered; a command name is `^[a-z][a-z0-9_-]*$` and its
+  real path stays under `commands/`.
 - No shell interpolation: the commands are argument lists.
+- The system tools are resolved from `PATH`; run `identity` with a trusted
+  `PATH`, especially as root. `sudo`'s `secure_path` is the mitigation.
 - Applying a change needs root; the integration tests run fake `useradd`,
   `userdel`, `groupadd`, `gpasswd` and `groupdel` binaries from `PATH`, never
   the real tools, so no test touches the host or needs root.
@@ -64,8 +71,8 @@ identity policy apply policy.toml
 
 ## Install
 
-The project runs with the `scripts` interpreter. Install the interpreter, then
-run the gate:
+The project runs with the `scripts` interpreter 0.6.0 or later. Install the
+interpreter, then run the gate:
 
 ```sh
 tools/scripts/binaries/gate.scs all

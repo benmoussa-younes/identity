@@ -5,6 +5,44 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-09
+
+### Changed
+
+- The project runs on `scripts` 0.6.0. The reserved `cli` import alias is
+  renamed to `command_line`, and the five interpreter launchers resolve the
+  running binary through `/proc/self/exe`; the gate accepts exactly
+  `SCRIPTS-LINT-0004` on those files, because 0.6.0 refuses a literal
+  `scripts` and warns on a computed program.
+
+- The five commands parse with the intrinsic `cli` parser and render one
+  `CommandPlan` record; `Mode` and `Output` replace the booleans, optional
+  values use `option<T>` and `or exit`, and each command has a generated
+  `--help`. The integration test uses the opaque `temporary_directory` handle;
+  the gate reads `check --errors-json --compact`, the hook uses
+  `check --brief`, and the unit test asserts each command's `check --effects`
+  program list.
+
+- An option may be given once; a repeated option exits 2 with an explicit
+  message.
+
+### Fixed
+
+- The entry validates the command domain and verb against
+  `^[a-z][a-z0-9_-]*$`, normalizes the candidate and requires its real path
+  under `scripts/commands/`; a crafted `..` or `/` no longer runs an arbitrary
+  `.scs` file.
+- The entry is self-contained, so a symlinked entry resolves its real project
+  instead of failing on a relative import.
+- `identity user create` rejects a relative, empty or control-character shell
+  path and an invalid `--groups` member before rendering.
+- The usage text lists every shipped command and marks the permission and
+  policy commands as planned.
+- The shell rejects every Unicode control character (`Cc`), not only newline,
+  tab and carriage return; diagnostics never echo a control character: the
+  parser replaces it with `?` and validation omits the value. `version` accepts
+  only `--json` and refuses any extra or repeated argument.
+
 ## [0.1.2] - 2026-12-04
 
 ### Fixed

@@ -2,33 +2,131 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-public function usage() -> unit {
-    io.write_standard_output_line("identity — users, groups, permissions and policies")
-    io.write_standard_output_line("")
-    io.write_standard_output_line("usage: identity <command> [arguments]")
-    io.write_standard_output_line("")
-    io.write_standard_output_line("  identity --help")
-    io.write_standard_output_line("  identity version")
-    io.write_standard_output_line("")
-    io.write_standard_output_line("  identity user create NAME [--groups LIST] [--shell PATH] [--apply]")
-    io.write_standard_output_line("  identity group create NAME [--apply]")
-    io.write_standard_output_line("  identity permission set PATH [--mode MODE] [--owner USER] [--group GROUP] [--apply]")
-    io.write_standard_output_line("  identity policy plan FILE")
-    io.write_standard_output_line("  identity policy apply FILE [--apply]")
+public record CommandPlan {
+    program: string,
+    arguments: list<string>
 }
 
-public function command_path(bin: path, arguments: list<string>) -> result<path, string> {
-    if arguments.length() < 2 {
-        return error("missing command")
-    }
-    let domain = arguments[0]
-    let verb = arguments[1]
-    if domain.starts_with("-") {
-        return error("unknown command: {domain}")
-    }
-    return ok(bin.parent().parent() / "commands" / domain / "{verb}.scs")
+public enum Mode {
+    plan,
+    apply
 }
 
-public function arguments_offset(arguments: list<string>) -> integer {
-    return 2
+public enum Output {
+    human,
+    machine
+}
+
+public function options(extra: list<cli_option>) -> list<cli_option> {
+    let mutable result: list<cli_option> = [
+        cli.option("apply", "boolean", false, []),
+        cli.option("dry-run", "boolean", false, []),
+        cli.option("json", "boolean", false, [])
+    ]
+    for option in extra {
+        result.append(option)
+    }
+    return result
+}
+
+public function parse_or_exit(definition: cli_definition, arguments: list<string>) -> cli_arguments {
+    match cli.parse(definition, arguments) {
+        ok(parsed) => {
+            if parsed.is_help() {
+                io.write_standard_output_line(parsed.help_text())
+                process.exit_with_code(0)
+            }
+            return parsed
+        }
+        error(failure) => {
+            let detail = failure.message.replace_regex("[\\p\{Cc\}]", "?").value_or("invalid arguments")
+            io.write_standard_error_line("identity: {detail}")
+            process.exit_with_code(2)
+        }
+    }
+}
+
+public function optional_text(parsed: cli_arguments, name: string) -> option<string> {
+    match parsed.text(name) {
+        ok(value) => {
+            return some(value)
+        }
+        error(_) => {
+            return none
+        }
+    }
+}
+
+public function optional_path(parsed: cli_arguments, name: string) -> option<path> {
+    match parsed.path(name) {
+        ok(value) => {
+            return some(value)
+        }
+        error(_) => {
+            return none
+        }
+    }
+}
+
+public function required_text(parsed: cli_arguments, name: string) -> option<string> {
+    return optional_text(parsed, name)
+}
+
+function mode_of(parsed: cli_arguments) -> Mode {
+    if parsed.has("apply") and not parsed.has("dry-run") {
+        return Mode.apply
+    }
+    return Mode.plan
+}
+
+function output_of(parsed: cli_arguments) -> Output {
+    if parsed.has("json") {
+        return Output.machine
+    }
+    return Output.human
+}
+
+public function apply_requested(parsed: cli_arguments) -> boolean {
+    match mode_of(parsed) {
+        Mode.apply => {
+            return true
+        }
+        Mode.plan => {
+            return false
+        }
+    }
+}
+
+public function run(request: run_request) -> unit {
+    match process.run_inherit(request) {
+        ok(exit_code) => {
+            process.exit_with_code(exit_code)
+        }
+        error(failure) => {
+            io.write_standard_error_line("identity: {failure.message}")
+            process.exit_with_code(2)
+        }
+    }
+}
+
+public function print_plan(program: string, arguments: list<string>, parsed: cli_arguments) -> unit {
+    let plan = CommandPlan(program = program, arguments = arguments)
+    match output_of(parsed) {
+        Output.machine => {
+            match json.encode(plan) {
+                ok(text) => {
+                    io.write_standard_output_line(text)
+                    process.exit_with_code(0)
+                }
+                error(failure) => {
+                    io.write_standard_error_line("identity: {failure.message}")
+                    process.exit_with_code(2)
+                }
+            }
+        }
+        Output.human => {
+            io.write_standard_output_line("{plan.program} {plan.arguments.join(" ")}")
+            process.exit_with_code(0)
+        }
+    }
 }
