@@ -15,7 +15,7 @@ change behind a shell.
 - Every program is a `.scs` file run by the `scripts` interpreter; no shell,
   Python, Perl, Ruby or JavaScript file, including a temporary one. A one-off
   command stays in the shell tool.
-- Code carries no comment, except the two SPDX header lines.
+- Code carries no comment, except the shebang and the two SPDX header lines.
 - A name is a full English word; a function does one thing; a module owns one
   coherent unit.
 - The layout is `scripts/bin/identity.scs` (one entry), `scripts/commands/`

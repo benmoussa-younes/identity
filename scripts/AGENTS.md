@@ -21,8 +21,8 @@ per shared behaviour.
   not an alias.
 - A module has no side effect at load time: declarations only, no top-level
   statement.
-- Code carries no comment, except the two SPDX header lines; the header is the
-  first thing after the shebang.
+- Code carries no comment, except the shebang and the two SPDX header lines; the
+  header is the first thing after the shebang.
 - A name is a full English word; a function does one thing; a module owns one
   coherent unit.
 - A command parses its arguments with the intrinsic `cli` parser, renders one
