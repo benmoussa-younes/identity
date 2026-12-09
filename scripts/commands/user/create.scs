@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "../../modules/cli.scs" as command_line
 import "../../modules/user.scs" as user
 
 function refuse(message: string) -> unit {
@@ -19,82 +20,29 @@ function split_groups(text: string) -> list<string> {
     return names
 }
 
-let arguments = process.arguments()
-if arguments.length() == 0 {
-    refuse("user create requires NAME")
-}
-
-let name = arguments[0]
+let definition = cli.definition(
+    "identity user create NAME [--groups LIST] [--shell PATH] [--apply]",
+    command_line.options([cli.option("shell", "path", false, []), cli.option("groups", "text", false, [])]),
+    [cli.positional("name", "text", true, [])]
+)
+let parsed = command_line.parse_or_exit(definition, process.arguments())
+let name = command_line.required_text(parsed, "name") or exit(2, "identity: user create requires NAME")
 if not user.name_valid(name) {
     refuse("invalid user name: {name}")
 }
 
-let mutable shell = "/bin/bash"
+let shell = command_line.optional_path(parsed, "shell").value_or("/bin/bash".to_path()).to_string()
 let mutable groups: list<string> = []
-let mutable apply = false
-let mutable machine = false
-let mutable index = 1
-while index < arguments.length() {
-    let option = arguments[index]
-    if option == "--shell" {
-        if index + 1 >= arguments.length() {
-            refuse("--shell requires PATH")
-        }
-        shell = arguments[index + 1]
-        index = index + 2
-    } else if option == "--groups" {
-        if index + 1 >= arguments.length() {
-            refuse("--groups requires LIST")
-        }
-        groups = split_groups(arguments[index + 1])
-        index = index + 2
-    } else if option == "--apply" {
-        apply = true
-        index = index + 1
-    } else if option == "--dry-run" {
-        apply = false
-        index = index + 1
-    } else if option == "--json" {
-        machine = true
-        index = index + 1
-    } else {
-        refuse("unknown option: {option}")
+match command_line.optional_text(parsed, "groups") {
+    some(value) => {
+        groups = split_groups(value)
     }
+    none => {}
 }
 
 let creation_arguments = user.creation_arguments(name = name, shell = shell, groups = groups)
-if not apply {
-    if machine {
-        let mutable values: list<json_value> = []
-        for argument in creation_arguments {
-            values.append(json.from_string(argument))
-        }
-        let mutable fields: map<string, json_value> = {}
-        fields["program"] = json.from_string("useradd")
-        fields["arguments"] = json.array(values)
-        match json.encode(json.object(fields)) {
-            ok(text) => {
-                io.write_standard_output_line(text)
-                process.exit_with_code(0)
-            }
-            error(failure) => {
-                refuse(failure.message)
-            }
-        }
-    }
-    let mutable plan: list<string> = ["useradd"]
-    for argument in creation_arguments {
-        plan.append(argument)
-    }
-    io.write_standard_output_line(plan.join(" "))
-    process.exit_with_code(0)
+let request = process.request("useradd", creation_arguments)
+if command_line.apply_requested(parsed) {
+    command_line.run(request)
 }
-
-match process.run_inherit(process.request("useradd", creation_arguments)) {
-    ok(exit_code) => {
-        process.exit_with_code(exit_code)
-    }
-    error(failure) => {
-        refuse(failure.message)
-    }
-}
+command_line.print_plan("useradd", creation_arguments, parsed)

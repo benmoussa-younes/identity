@@ -25,9 +25,10 @@ identity group add alice developers
 identity group delete developers
 ```
 
-They render the `useradd`, `userdel`, `groupadd`, `gpasswd` or `groupdel`
-command by default. `--dry-run` states that choice explicitly and exits 0;
-`--apply` runs the rendered command. `identity user create`,
+Each command accepts `--help` and prints its generated synopsis. They render
+the `useradd`, `userdel`, `groupadd`, `gpasswd` or `groupdel` command by
+default. `--dry-run` states that choice explicitly and exits 0;
+`--apply` runs the rendered command. If both are given, `--dry-run` wins. `identity user create`,
 `identity user delete`, `identity group create`, `identity group add` and
 `identity group delete` support `--json`: instead of the plain line they print
 one object with `program` and `arguments`; `--apply --json` runs the command

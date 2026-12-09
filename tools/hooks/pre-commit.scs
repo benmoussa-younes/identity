@@ -39,7 +39,7 @@ function staged(extension: string) -> list<string> {
 function check_script(file: string) -> integer {
     match interpreter.executable_path() {
         ok(program) => {
-            match process.run(process.request(program, language.lint_arguments(file)).with_working_directory(root_path()).with_timeout(300000)) {
+            match process.run(process.request(program, language.human_lint_arguments(file)).with_working_directory(root_path()).with_timeout(300000)) {
                 ok(completed) => {
                     if completed.exit_code != 0 {
                         return check(false, "scripts check {file}", completed.standard_error)

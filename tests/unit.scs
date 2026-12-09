@@ -145,6 +145,58 @@ function check_machine(name: string, result: map<string, json_value>, program: s
     return failures
 }
 
+function effects_programs(relative: string) -> list<string> {
+    let request = process.request("./tools/scripts/binaries/effects.scs", [relative]).with_working_directory(root_path()).with_timeout(120000)
+    match process.run(request) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return []
+            }
+            match json.decode(completed.standard_output.trim_whitespace()) {
+                ok(document) => {
+                    match document.as_map() {
+                        ok(fields) => {
+                            match fields.get_value("programs") {
+                                ok(value) => {
+                                    match value.as_list() {
+                                        ok(entries) => {
+                                            let mutable result: list<string> = []
+                                            for entry in entries {
+                                                match entry.as_string() {
+                                                    ok(text) => {
+                                                        result.append(text)
+                                                    }
+                                                    error(_) => {}
+                                                }
+                                            }
+                                            return result
+                                        }
+                                        error(_) => {
+                                            return []
+                                        }
+                                    }
+                                }
+                                error(_) => {
+                                    return []
+                                }
+                            }
+                        }
+                        error(_) => {
+                            return []
+                        }
+                    }
+                }
+                error(_) => {
+                    return []
+                }
+            }
+        }
+        error(_) => {
+            return []
+        }
+    }
+}
+
 function main() -> integer {
     let mutable failures = 0
     match command_line.command_path(bin = root_path() / "scripts" / "bin" / "identity.scs", arguments = ["user", "create"]) {
@@ -155,6 +207,11 @@ function main() -> integer {
             failures = failures + check(false, "command path")
         }
     }
+    failures = failures + check(effects_programs("scripts/commands/user/create.scs").join(",") == "useradd", "effects user create")
+    failures = failures + check(effects_programs("scripts/commands/user/delete.scs").join(",") == "userdel", "effects user delete")
+    failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "groupadd", "effects group create")
+    failures = failures + check(effects_programs("scripts/commands/group/add.scs").join(",") == "gpasswd", "effects group add")
+    failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "groupdel", "effects group delete")
     let version = run_identity(["version"])
     failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.2", "version")
     let version_machine = run_identity(["version", "--json"])

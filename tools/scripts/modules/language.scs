@@ -3,11 +3,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 public function launches_interpreter(relative: string) -> boolean {
-    return relative == "scripts/bin/identity.scs" or relative == "tools/scripts/binaries/format.scs" or relative == "tools/scripts/binaries/lint.scs" or relative == "tools/hooks/pre-commit.scs"
+    return relative == "scripts/bin/identity.scs" or relative == "tools/scripts/binaries/effects.scs" or relative == "tools/scripts/binaries/format.scs" or relative == "tools/scripts/binaries/lint.scs" or relative == "tools/hooks/pre-commit.scs"
 }
 
-public function lint_arguments(relative: string) -> list<string> {
-    let mutable arguments: list<string> = ["check"]
+function check_arguments(relative: string, prefix: list<string>) -> list<string> {
+    let mutable arguments: list<string> = []
+    for item in prefix {
+        arguments.append(item)
+    }
     if not launches_interpreter(relative) {
         arguments.append("--deny-warnings")
     }
@@ -16,6 +19,14 @@ public function lint_arguments(relative: string) -> list<string> {
     }
     arguments.append(relative)
     return arguments
+}
+
+public function lint_arguments(relative: string) -> list<string> {
+    return check_arguments(relative, ["check", "--errors-json", "--compact"])
+}
+
+public function human_lint_arguments(relative: string) -> list<string> {
+    return check_arguments(relative, ["check", "--brief"])
 }
 
 public function script_files(files: list<string>) -> list<string> {
@@ -28,6 +39,78 @@ function failure_output(completed: process_result) -> string {
         detail = completed.standard_output.trim_whitespace()
     }
     return detail
+}
+
+function json_text(fields: map<string, json_value>, name: string, fallback: string) -> string {
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_string() {
+                ok(text) => {
+                    return text
+                }
+                error(_) => {
+                    return fallback
+                }
+            }
+        }
+        error(_) => {
+            return fallback
+        }
+    }
+}
+
+function diagnostic_entry(entry: json_value) -> string {
+    match entry.as_map() {
+        ok(fields) => {
+            return "{json_text(fields, "code", "?")}: {json_text(fields, "message", "?")}"
+        }
+        error(_) => {
+            return "malformed diagnostic"
+        }
+    }
+}
+
+function diagnostics_of(text: string, name: string) -> list<json_value> {
+    match json.decode(text.trim_whitespace()) {
+        ok(document) => {
+            match document.as_map() {
+                ok(fields) => {
+                    match fields.get_value(name) {
+                        ok(value) => {
+                            match value.as_list() {
+                                ok(entries) => {
+                                    return entries
+                                }
+                                error(_) => {
+                                    return []
+                                }
+                            }
+                        }
+                        error(_) => {
+                            return []
+                        }
+                    }
+                }
+                error(_) => {
+                    return []
+                }
+            }
+        }
+        error(_) => {
+            return []
+        }
+    }
+}
+
+function diagnostic_details(completed: process_result) -> string {
+    let mutable details: list<string> = []
+    for entry in diagnostics_of(completed.standard_output, "errors") {
+        details.append(diagnostic_entry(entry))
+    }
+    for entry in diagnostics_of(completed.standard_output, "warnings") {
+        details.append(diagnostic_entry(entry))
+    }
+    return details.join("; ")
 }
 
 public function unexpected_warning(text: string) -> string {
@@ -64,14 +147,26 @@ function lint_problem(root: path, relative: string) -> string {
     match process.run(request) {
         ok(completed) => {
             if completed.exit_code != 0 {
-                return "{relative}: exit {completed.exit_code}: {failure_output(completed)}"
+                let detail = diagnostic_details(completed)
+                if detail == "" {
+                    return "{relative}: exit {completed.exit_code}: {failure_output(completed)}"
+                }
+                return "{relative}: {detail}"
             }
             if not launches_interpreter(relative) {
                 return ""
             }
-            let unexpected = unexpected_warning(completed.standard_error)
-            if unexpected != "" {
-                return "{relative}: {unexpected}"
+            for entry in diagnostics_of(completed.standard_output, "warnings") {
+                match entry.as_map() {
+                    ok(fields) => {
+                        if json_text(fields, "code", "") != "SCRIPTS-LINT-0004" {
+                            return "{relative}: {diagnostic_entry(entry)}"
+                        }
+                    }
+                    error(_) => {
+                        return "{relative}: malformed warning"
+                    }
+                }
             }
             return ""
         }

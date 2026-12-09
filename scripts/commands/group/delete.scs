@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "../../modules/cli.scs" as command_line
 import "../../modules/group.scs" as group
 
 function refuse(message: string) -> unit {
@@ -9,68 +10,20 @@ function refuse(message: string) -> unit {
     process.exit_with_code(2)
 }
 
-let arguments = process.arguments()
-if arguments.length() == 0 {
-    refuse("group delete requires NAME")
-}
-
-let name = arguments[0]
+let definition = cli.definition(
+    "identity group delete NAME [--apply]",
+    command_line.options([]),
+    [cli.positional("name", "text", true, [])]
+)
+let parsed = command_line.parse_or_exit(definition, process.arguments())
+let name = command_line.required_text(parsed, "name") or exit(2, "identity: group delete requires NAME")
 if not group.name_valid(name) {
     refuse("invalid group name: {name}")
 }
 
-let mutable apply = false
-let mutable machine = false
-let mutable index = 1
-while index < arguments.length() {
-    let option = arguments[index]
-    if option == "--apply" {
-        apply = true
-        index = index + 1
-    } else if option == "--dry-run" {
-        apply = false
-        index = index + 1
-    } else if option == "--json" {
-        machine = true
-        index = index + 1
-    } else {
-        refuse("unknown option: {option}")
-    }
-}
-
 let deletion_arguments = group.deletion_arguments(name)
-if not apply {
-    if machine {
-        let mutable values: list<json_value> = []
-        for argument in deletion_arguments {
-            values.append(json.from_string(argument))
-        }
-        let mutable fields: map<string, json_value> = {}
-        fields["program"] = json.from_string("groupdel")
-        fields["arguments"] = json.array(values)
-        match json.encode(json.object(fields)) {
-            ok(text) => {
-                io.write_standard_output_line(text)
-                process.exit_with_code(0)
-            }
-            error(failure) => {
-                refuse(failure.message)
-            }
-        }
-    }
-    let mutable plan: list<string> = ["groupdel"]
-    for argument in deletion_arguments {
-        plan.append(argument)
-    }
-    io.write_standard_output_line(plan.join(" "))
-    process.exit_with_code(0)
+let request = process.request("groupdel", deletion_arguments)
+if command_line.apply_requested(parsed) {
+    command_line.run(request)
 }
-
-match process.run_inherit(process.request("groupdel", deletion_arguments)) {
-    ok(exit_code) => {
-        process.exit_with_code(exit_code)
-    }
-    error(failure) => {
-        refuse(failure.message)
-    }
-}
+command_line.print_plan("groupdel", deletion_arguments, parsed)

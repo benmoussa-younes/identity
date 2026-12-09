@@ -4,21 +4,48 @@
 
 # scripts 0.6.0
 
-The project runs on `scripts` 0.6.0. The migration is a compatibility change;
-no command behaviour changes.
+The project runs on `scripts` 0.6.0. The migration keeps the command
+behaviour; the visible changes are the generated parser diagnostics and a
+per-command `--help`.
 
 ## Interpreter launchers
 
 0.6.0 refuses a literal launcher in `process.request` (the error
 `SCRIPTS-PROCESS-0001`) and warns when the program is computed (the warning
-`SCRIPTS-LINT-0004`). The four launchers — `scripts/bin/identity.scs`,
-`tools/scripts/binaries/format.scs`, `tools/scripts/binaries/lint.scs` and
-`tools/hooks/pre-commit.scs` — resolve the running binary through
-`/proc/self/exe`, so they always start the interpreter that runs them.
+`SCRIPTS-LINT-0004`). The five launchers — `scripts/bin/identity.scs`,
+`tools/scripts/binaries/effects.scs`, `tools/scripts/binaries/format.scs`,
+`tools/scripts/binaries/lint.scs` and `tools/hooks/pre-commit.scs` — resolve the
+running binary through `/proc/self/exe`, so they always start the interpreter
+that runs them.
 
 The gate checks a launcher without `--deny-warnings` and accepts exactly
 `SCRIPTS-LINT-0004`; every other warning fails. Every other `.scs` file is
 checked with `--deny-warnings`, and every module with `--module`.
+
+## Features adopted
+
+- `cli`: the five commands declare a `cli.definition` and parse with
+  `cli.parse`; `--help` is the generated synopsis, and the parser accepts
+  options before or after the positionals.
+- `record`: `modules/cli.scs` renders one `CommandPlan` with `json.encode`.
+- `enum`: `Mode` (`plan`, `apply`) and `Output` (`human`, `machine`) replace the
+  `apply` and `machine` booleans.
+- `option<T>` and `or exit`: an absent `--shell` or `--groups` is `none`, and a
+  missing required positional exits through `or exit(2, message)`.
+- `temporary_directory`: `tests/integration.scs` creates the fake-program tree
+  with `filesystem.create_temporary_directory` and releases the handle.
+- `check --errors-json --compact`: the gate reads the diagnostic document, so
+  the `SCRIPTS-LINT-0004` exemption is matched by code, not by text.
+- `check --brief`: the pre-commit hook prints one line per diagnostic.
+- `check --effects`: `tools/scripts/binaries/effects.scs` and the unit test
+  assert that each command declares exactly its system program (`useradd`,
+  `userdel`, `groupadd`, `gpasswd`, `groupdel`).
+
+## Not adopted
+
+`http`, `crypto`, `bytes` and `secret` have no caller in `identity`; adding
+them would be dead code. `process.run_script` and `--profile` are blocked by
+the finding below.
 
 ## Why not a capability policy
 
