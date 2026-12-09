@@ -12,7 +12,7 @@ function refuse(message: string) -> unit {
 }
 
 function control_character_present(value: string) -> boolean {
-    match value.matches("[\\x00-\\x1f\\x7f]") {
+    match value.matches("[\\p\{Cc\}]") {
         ok(found) => {
             return found
         }

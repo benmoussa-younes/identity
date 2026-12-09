@@ -50,7 +50,7 @@ module against the link directory. The entry accepts only
 `^[a-z][a-z0-9_-]*$` command names, normalizes the candidate and requires its
 real path under `scripts/commands/`; `..`, `/` and a symlink that escapes the
 directory are refused. `user create` rejects a relative, empty or
-control-character shell path and an invalid group member. The usage lists every
+Unicode-control-character shell path and an invalid group member. The usage lists every
 shipped command and marks the permission and policy commands as planned. An
 option may be given once. System tools are resolved from `PATH`; see
 `SECURITY.md`.

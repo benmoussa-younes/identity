@@ -39,7 +39,7 @@ public function parse_or_exit(definition: cli_definition, arguments: list<string
             return parsed
         }
         error(failure) => {
-            let detail = failure.message.replace_regex("[\\x00-\\x1f\\x7f]", "?").value_or("invalid arguments")
+            let detail = failure.message.replace_regex("[\\p\{Cc\}]", "?").value_or("invalid arguments")
             io.write_standard_error_line("identity: {detail}")
             process.exit_with_code(2)
         }

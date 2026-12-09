@@ -215,6 +215,24 @@ function control_character() -> string {
     }
 }
 
+function c1_character() -> string {
+    match json.decode("\"\\u009b\"") {
+        ok(value) => {
+            match value.as_string() {
+                ok(text) => {
+                    return text
+                }
+                error(_) => {
+                    return ""
+                }
+            }
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
 function check_symlinked_entry() -> integer {
     let link = "/tmp/identity-unit-entry-link".to_path()
     filesystem.remove_file(link).ignore_error()
@@ -299,6 +317,12 @@ function main() -> integer {
     let parse_escape = run_identity(["user", "create", "alice", "--bogus" + control_character()])
     failures = failures + check(exit_code_of(parse_escape) == 2, "parser control argument rejected")
     failures = failures + check(not error_of(parse_escape).contains(control_character()), "parser error does not echo control")
+    let c1_shell = run_identity(["user", "create", "alice", "--shell", "/bin/bash" + c1_character()])
+    failures = failures + check(exit_code_of(c1_shell) == 2, "C1 shell rejected")
+    failures = failures + check(not error_of(c1_shell).contains(c1_character()), "C1 shell not echoed")
+    let c1_parser = run_identity(["user", "create", "alice", "--bogus" + c1_character()])
+    failures = failures + check(exit_code_of(c1_parser) == 2, "C1 parser argument rejected")
+    failures = failures + check(not error_of(c1_parser).contains(c1_character()), "C1 parser error not echoed")
     let plain = run_identity(["user", "create", "alice"])
     failures = failures + check(exit_code_of(plain) == 0, "user create exit")
     failures = failures + check(output_of(plain).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "user create render")
