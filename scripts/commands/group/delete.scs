@@ -18,7 +18,7 @@ let definition = cli.definition(
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 let name = command_line.required_text(parsed, "name") or exit(2, "identity: group delete requires NAME")
 if not group.name_valid(name) {
-    refuse("invalid group name: {name}")
+    refuse("invalid group name")
 }
 
 let deletion_arguments = group.deletion_arguments(name)

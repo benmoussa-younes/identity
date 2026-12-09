@@ -36,6 +36,10 @@ Keep a Changelog; the project follows Semantic Versioning.
   path and an invalid `--groups` member before rendering.
 - The usage text lists every shipped command and marks the permission and
   policy commands as planned.
+- The shell rejects every C0 and DEL control character, not only newline, tab
+  and carriage return; validation and parser diagnostics replace every control
+  character with `?` instead of echoing it. `version` accepts only `--json` and
+  refuses any extra or repeated argument.
 
 ## [0.1.2] - 2026-12-04
 

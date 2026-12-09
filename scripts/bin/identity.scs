@@ -99,7 +99,15 @@ if arguments[0] == "--help" or arguments[0] == "help" {
 
 if arguments[0] == "--version" or arguments[0] == "version" {
     let version_number = "0.1.2"
-    if arguments.length() > 1 and arguments[1] == "--json" {
+    if arguments.length() > 2 {
+        io.write_standard_error_line("identity: unexpected argument")
+        process.exit_with_code(2)
+    }
+    if arguments.length() == 2 and arguments[1] != "--json" {
+        io.write_standard_error_line("identity: unexpected argument")
+        process.exit_with_code(2)
+    }
+    if arguments.length() == 2 {
         let mutable fields: map<string, json_value> = {}
         fields["program"] = json.from_string("identity")
         fields["version"] = json.from_string(version_number)

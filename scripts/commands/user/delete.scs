@@ -18,7 +18,7 @@ let definition = cli.definition(
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 let name = command_line.required_text(parsed, "name") or exit(2, "identity: user delete requires NAME")
 if not user.name_valid(name) {
-    refuse("invalid user name: {name}")
+    refuse("invalid user name")
 }
 
 let deletion_arguments = user.deletion_arguments(name)

@@ -19,10 +19,10 @@ let parsed = command_line.parse_or_exit(definition, process.arguments())
 let user_name = command_line.required_text(parsed, "user") or exit(2, "identity: group add requires USER GROUP")
 let group_name = command_line.required_text(parsed, "group") or exit(2, "identity: group add requires USER GROUP")
 if not group.name_valid(user_name) {
-    refuse("invalid user name: {user_name}")
+    refuse("invalid user name")
 }
 if not group.name_valid(group_name) {
-    refuse("invalid group name: {group_name}")
+    refuse("invalid group name")
 }
 
 let addition_arguments = group.addition_arguments(user_name = user_name, group_name = group_name)
