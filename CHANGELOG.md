@@ -16,6 +16,9 @@ Keep a Changelog; the project follows Semantic Versioning.
 - `SCRIPTS-LINT-0004` is retired: every `.scs` file, the five launchers
   included, is checked with `--deny-warnings`.
 
+- The `docs/` directory is removed and ignored; its records stay in the git
+  history and the user documentation moves to the website.
+
 ## [0.1.3] - 2026-12-09
 
 ### Changed
