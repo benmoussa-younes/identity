@@ -1,94 +1,84 @@
 # identity
 
 `identity` is a small, explicit CLI for users, groups, permissions and policies
-on a Linux host. It is written in `.scs` and wraps the system tools
-(`useradd`, `groupadd`, `chmod`, `chown`, `setfacl`) so a human or an agent can
-read the exact effect before it happens.
+on a Linux host. It renders the exact system command for a human or an agent to
+read before anything changes.
 
-## Status
+## Why
 
-0.1.3 is the current release. `identity user create`, `identity group create`,
-`identity user delete`, `identity group add` and `identity group delete` are
-shipped; the other commands in the target interface arrive in the next cards.
+- Every command prints a plan by default — `useradd --create-home --shell
+  /bin/bash alice` — and changes nothing until you add `--apply`.
+- The plan is an argument list, never a shell string, so quoting and injection
+  cannot alter it.
+- `--json` prints the same plan as one object with `program` and `arguments`,
+  so an agent can act on it without parsing prose.
+- A name, a shell path and an option are validated before the command is
+  rendered; a bad input exits 2 and prints nothing to apply.
 
-## CLI
+## Get started
 
-`identity --help` prints the interface and `identity version` prints the
-version; `identity version --json` prints one object with `program` and
-`version` instead of the plain line. The shipped commands are:
-
-```sh
-identity user create alice --groups developers --shell /bin/bash
-identity user delete alice
-identity group create developers
-identity group add alice developers
-identity group delete developers
-```
-
-Each command accepts `--help` and prints its generated synopsis. They render
-the `useradd`, `userdel`, `groupadd`, `gpasswd` or `groupdel` command by
-default. `--dry-run` states that choice explicitly and exits 0;
-`--apply` runs the rendered command. If both are given, `--dry-run` wins.
-An option may be given once; a repetition exits 2. `identity user create`,
-`identity user delete`, `identity group create`, `identity group add` and
-`identity group delete` support `--json`: instead of the plain line they print
-one object with `program` and `arguments`; `--apply --json` runs the command
-as usual.
-
-## Install
+You need Linux and the `scripts` interpreter, 0.7.1 or later
+([benmoussa-younes/scripts](https://github.com/benmoussa-younes/scripts)).
 
 ```sh
+git clone https://github.com/benmoussa-younes/identity.git
+cd identity
 tools/install.scs --prefix "$HOME/.local/bin"
+identity --help
+identity user create alice --groups developers --shell /bin/bash
 ```
 
-The installer writes a launcher named `identity` into the prefix (default
-`$HOME/.local/bin`); the launcher runs the repository entry and passes the exit
-code through. The entry is self-contained, so a symlink to it resolves its own
-project. `rm` removes it.
+The last line prints the `useradd` command and changes nothing. Add `--apply`
+to run it; applying needs root.
+
+## Commands
+
+```sh
+identity user create NAME [--groups LIST] [--shell PATH] [--apply]
+identity user delete NAME [--apply]
+identity group create NAME [--apply]
+identity group add USER GROUP [--apply]
+identity group delete NAME [--apply]
+```
+
+Each command accepts `--help` for its generated synopsis, `--dry-run` to state
+that no change is made, and `--json` for the machine form. `--help` also lists
+the planned `permission` and `policy` commands.
 
 ## Safety
 
-- Every command has `--dry-run`; the default prints the exact system commands.
-- `--json` gives a machine-readable plan for an agent.
-- A command name, a user or group name, a shell path and a mode are validated
-  before any command is rendered; a command name is `^[a-z][a-z0-9_-]*$` and its
-  real path stays under `commands/`.
-- No shell interpolation: the commands are argument lists.
+- The default is a plan; `--apply` is the only path to a change.
 - The system tools are resolved from `PATH`; run `identity` with a trusted
-  `PATH`, especially as root. `sudo`'s `secure_path` is the mitigation.
-- Applying a change needs root; the integration tests run fake `useradd`,
-  `userdel`, `groupadd`, `gpasswd` and `groupdel` binaries from `PATH`, never
-  the real tools, so no test touches the host or needs root.
-- A policy apply is a single reviewed plan; a partial apply is refused.
+  `PATH`, especially as root. See [`SECURITY.md`](SECURITY.md).
+- The tests put fake programs first in `PATH` and never touch the host.
 
-## Planned commands
+## Status
 
-```sh
-identity permission set /srv/app --mode 0750 --owner root --group developers
-identity policy plan policy.toml
-identity policy apply policy.toml
-```
+Early development: the five `user` and `group` commands are shipped; the
+`permission` and `policy` commands are planned.
 
-## Install
+## Help
 
-The project runs with the `scripts` interpreter 0.7.1 or later. Install the
-interpreter, then run the gate:
+- Questions and bugs:
+  [github.com/benmoussa-younes/identity/issues](https://github.com/benmoussa-younes/identity/issues)
+- Security: [`SECURITY.md`](SECURITY.md) — report privately, not in an issue.
+- Changes: [`CHANGELOG.md`](CHANGELOG.md).
+- Licence: [`LICENSE`](LICENSE).
 
-```sh
-tools/scripts/binaries/gate.scs all
-```
+## Maintainers
+
+Younes BENMOUSSA ([@benmoussa-younes](https://github.com/benmoussa-younes))
+maintains the project.
 
 ## Development
 
-- The layout is `scripts/bin/identity.scs`, `scripts/commands/` and
-  `scripts/modules/`.
-- The checks are `tools/scripts/binaries/gate.scs`; `tests/run.scs` runs the unit tests and then the
-  integration tests; the format is `scripts format`.
+- The checks are `scripts run tools/scripts/binaries/gate.scs all`; the unit
+  tests then the integration tests are `scripts run tests/run.scs`.
 - The hooks are installed with `scripts run tools/hooks/install.scs`.
-- The rules and the style are `AGENTS.md`, `STYLE.md` and `scripts/AGENTS.md`.
-- The changelog is `CHANGELOG.md`.
+- The rules for a change are [`AGENTS.md`](AGENTS.md),
+  [`STYLE.md`](STYLE.md) and [`scripts/AGENTS.md`](scripts/AGENTS.md).
 
 ## License
 
-The code is GPL-3.0-or-later; the documentation is CC-BY-SA-4.0. See
-`LICENSES/` and `REUSE.toml`.
+The code is GPL-3.0-or-later and the documentation CC-BY-SA-4.0; the mapping is
+in [`REUSE.toml`](REUSE.toml).
