@@ -71,7 +71,7 @@ identity policy apply policy.toml
 
 ## Install
 
-The project runs with the `scripts` interpreter 0.6.0 or later. Install the
+The project runs with the `scripts` interpreter 0.7.1 or later. Install the
 interpreter, then run the gate:
 
 ```sh

@@ -4,9 +4,9 @@
 
 # scripts 0.6.0
 
-The project runs on `scripts` 0.6.0. The migration keeps the command
-behaviour; the visible changes are the generated parser diagnostics and a
-per-command `--help`.
+This page records the 0.6.0 migration; `scripts-0.7.1.md` is the current one.
+It kept the command behaviour; the visible changes were the generated parser
+diagnostics and a per-command `--help`.
 
 ## Interpreter launchers
 
