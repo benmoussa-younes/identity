@@ -20,8 +20,8 @@ jobs:
     timeout-minutes: 30
     env:
       GIT_DEFAULT_HASH: sha256
-      SCRIPTS_VERSION: 0.6.0
-      SCRIPTS_SHA256: 30bbf7cd83cdc6e14b9d9b23a215436336dc7c8ee208e7281ef746dc2b22f30a
+      SCRIPTS_VERSION: 0.7.1
+      SCRIPTS_SHA256: 399c98121ddfb27e61e4886ced0f41a6a3f91ead71b2ee13d6ccecc1e88eb325
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
