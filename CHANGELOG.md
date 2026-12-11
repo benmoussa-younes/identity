@@ -5,7 +5,15 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `identity version --help` prints the command synopsis instead of refusing the
+  argument.
+
 ### Changed
+
+- The README answers the five questions in order — what, why, get started, help
+  and maintainers — and links the interpreter project.
 
 - The project runs on `scripts` 0.7.1. The runtime refuses a shebang process
   target, so `reuse`, `mdformat` and `yamllint` are CI steps and the gate runs
@@ -147,3 +155,9 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - A failed check reports the standard output when the standard error is empty,
   so a `reuse` or `mdformat` failure names its cause.
+
+[Unreleased]: https://github.com/benmoussa-younes/identity/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/benmoussa-younes/identity/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/benmoussa-younes/identity/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/benmoussa-younes/identity/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/benmoussa-younes/identity/releases/tag/v0.1.0
