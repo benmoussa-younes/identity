@@ -82,5 +82,7 @@ A released changelog section is never edited; a change goes under `Unreleased`.
 
 - `README.md` is the entry point for a human.
 - `CHANGELOG.md` is the released history.
-- `docs/` holds the interpreter migration records.
 - `STYLE.md` and `scripts/AGENTS.md` hold the style and the code rules.
+
+The user documentation is not in this repository; it will live on the
+website.
