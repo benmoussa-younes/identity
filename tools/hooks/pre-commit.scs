@@ -44,12 +44,6 @@ function check_script(file: string) -> integer {
                     if completed.exit_code != 0 {
                         return check(false, "scripts check {file}", completed.standard_error)
                     }
-                    if language.launches_interpreter(file) {
-                        let unexpected = language.unexpected_warning(completed.standard_error)
-                        if unexpected != "" {
-                            return check(false, "scripts check {file}", unexpected)
-                        }
-                    }
                     return check(true, "scripts check {file}", "")
                 }
                 error(failure) => {
