@@ -14,6 +14,20 @@ function missing_route(root: path, name: string) -> boolean {
     return not filesystem.path_exists(root / "tools" / "scripts" / "modules" / route)
 }
 
+function declares_step(text: string, command: string) -> boolean {
+    for line in text.lines() {
+        if line.trim_whitespace() == "run: " + command {
+            return true
+        }
+    }
+    return false
+}
+
+public function declares_tool_steps(root: path) -> boolean {
+    let workflow = repo.read_text(root, ".github/workflows/ci.yml")
+    return declares_step(workflow, "reuse lint") and declares_step(workflow, "mdformat --check .") and declares_step(workflow, "yamllint .")
+}
+
 public function check(root: path, executed: list<string>) -> list<string> {
     let profile = contract.profile()
     let mandatory = contract.mandatory()
@@ -61,6 +75,10 @@ public function check(root: path, executed: list<string>) -> list<string> {
         result.append(line)
     }
     for line in verdict.finding(missing_routes.length() == 0, "self route files", missing_routes.join(", ")) {
+        result.append(line)
+    }
+    let tool_steps = declares_tool_steps(root)
+    for line in verdict.finding(tool_steps, "self ci tool steps", "the CI workflow no longer declares reuse lint, mdformat --check . and yamllint .") {
         result.append(line)
     }
     for line in verdict.finding(seen.length() == mandatory.length(), "self executed count", "{seen.length()} executed, {mandatory.length()} in the contract") {

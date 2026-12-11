@@ -32,14 +32,11 @@ per shared behaviour.
   machine form.
 - `scripts check --deny-warnings` is the lint; a module is checked with
   `--module`.
-- `scripts/bin/identity.scs`, `tools/scripts/binaries/effects.scs`,
-  `tools/scripts/binaries/format.scs`, `tools/scripts/binaries/lint.scs` and
-  `tools/hooks/pre-commit.scs` are interpreter launchers. The gate and the hook share one list in
-  `tools/scripts/modules/language.scs`: a launcher is checked without
-  `--deny-warnings` and only `SCRIPTS-LINT-0004` is accepted, because it
-  resolves the running interpreter through `/proc/self/exe`; every other
-  `.scs` file, the gate included, is checked with `--deny-warnings`, and every
-  module with `--module`.
+- The interpreter launchers — `scripts/bin/identity.scs`,
+  `tools/scripts/binaries/effects.scs`, `tools/scripts/binaries/format.scs`,
+  `tools/scripts/binaries/lint.scs` and `tools/hooks/pre-commit.scs` — resolve
+  the running interpreter through `/proc/self/exe`; they are checked like
+  every other file.
 - A new command extends the usage text in `bin/identity.scs` in the same change.
 - A command name is `^[a-z][a-z0-9_-]*$` and its resolved real path stays under
   `commands/`; the entry refuses anything else.

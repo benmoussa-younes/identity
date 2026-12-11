@@ -3,16 +3,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import "../modules/contract.scs" as contract
-import "../modules/gate-docs.scs" as gate_docs
 import "../modules/gate-format.scs" as gate_format
 import "../modules/gate-lint.scs" as gate_lint
-import "../modules/gate-licence.scs" as gate_licence
 import "../modules/gate-secrets.scs" as gate_secrets
 import "../modules/gate-self.scs" as gate_self
 import "../modules/gate-shellcheck.scs" as gate_shellcheck
 import "../modules/gate-tests.scs" as gate_tests
 import "../modules/gate-tree.scs" as gate_tree
-import "../modules/gate-yaml.scs" as gate_yaml
 import "../modules/repo.scs" as repo
 import "../modules/verdict.scs" as verdict
 
@@ -50,15 +47,6 @@ function run_check(name: string, root: path) -> list<string> {
     }
     if name == "tests" {
         return gate_tests.check(root)
-    }
-    if name == "reuse" {
-        return gate_licence.check(root)
-    }
-    if name == "mdformat" {
-        return gate_docs.check(root)
-    }
-    if name == "yamllint" {
-        return gate_yaml.check(root)
     }
     if name == "shellcheck" {
         return gate_shellcheck.check(root)

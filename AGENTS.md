@@ -45,9 +45,12 @@ change behind a shell.
 
 ## Gate
 
-`Gate profile: scripts + mdformat + yamllint`. The `gate` skill names the
-profile's mandatory checks.
+`Gate profile: scripts`. The gate runs `tree`, `secrets`, `format`, `lint`,
+`tests`, `shellcheck` and `self`. The three checks it cannot launch — the
+licence check, the Markdown format and the YAML lint, which are shebang
+programs — are CI steps, and the `self ci tool steps` check proves the
+workflow still declares them.
 
 The gate is one `.scs` program at `tools/scripts/binaries/gate.scs`, with its
 modules under `tools/scripts/modules/`. It runs the formatter checks, the
-linters, the license check and the tests, and prints one verdict.
+linters and the tests, and prints one verdict.

@@ -13,16 +13,13 @@ public function mandatory() -> list<string> {
         "format",
         "lint",
         "tests",
-        "reuse",
-        "mdformat",
-        "yamllint",
         "shellcheck",
         "self"
     ]
 }
 
 public function static_checks() -> list<string> {
-    return ["tree", "secrets", "format", "lint", "reuse", "mdformat", "yamllint", "shellcheck"]
+    return ["tree", "secrets", "format", "lint", "shellcheck"]
 }
 
 public function route(name: string) -> string {
@@ -40,15 +37,6 @@ public function route(name: string) -> string {
     }
     if name == "tests" {
         return "gate-tests.scs"
-    }
-    if name == "reuse" {
-        return "gate-licence.scs"
-    }
-    if name == "mdformat" {
-        return "gate-docs.scs"
-    }
-    if name == "yamllint" {
-        return "gate-yaml.scs"
     }
     if name == "shellcheck" {
         return "gate-shellcheck.scs"
