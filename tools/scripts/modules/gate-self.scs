@@ -63,6 +63,11 @@ public function check(root: path, executed: list<string>) -> list<string> {
     for line in verdict.finding(missing_routes.length() == 0, "self route files", missing_routes.join(", ")) {
         result.append(line)
     }
+    let ci_workflow = repo.read_text(root, ".github/workflows/ci.yml")
+    let tool_steps = ci_workflow.contains("reuse lint") and ci_workflow.contains("mdformat --check .") and ci_workflow.contains("yamllint .")
+    for line in verdict.finding(tool_steps, "self ci tool steps", "the CI workflow no longer declares reuse lint, mdformat --check . and yamllint .") {
+        result.append(line)
+    }
     for line in verdict.finding(seen.length() == mandatory.length(), "self executed count", "{seen.length()} executed, {mandatory.length()} in the contract") {
         result.append(line)
     }

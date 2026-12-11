@@ -3,9 +3,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import "../tools/scripts/modules/language.scs" as language
+import "../tools/scripts/modules/contract.scs" as contract
 
 function root_path() -> path {
     return process.script_path().parent().parent()
+}
+
+function ci_declares_tool_steps() -> boolean {
+    match filesystem.read_file(root_path() / ".github" / "workflows" / "ci.yml") {
+        ok(text) => {
+            return text.contains("reuse lint") and text.contains("mdformat --check .") and text.contains("yamllint .")
+        }
+        error(_) => {
+            return false
+        }
+    }
 }
 
 function check(condition: boolean, name: string) -> integer {
@@ -270,6 +282,8 @@ function main() -> integer {
     failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "groupdel", "effects group delete")
     failures = failures + check(language.lint_arguments("scripts/bin/identity.scs").contains("--deny-warnings"), "launcher lint denies warnings")
     failures = failures + check(language.lint_arguments("tools/scripts/modules/language.scs").contains("--module") and language.lint_arguments("tools/scripts/modules/language.scs").contains("--deny-warnings"), "module lint is strict")
+    failures = failures + check(not contract.mandatory().contains("reuse") and not contract.mandatory().contains("mdformat") and not contract.mandatory().contains("yamllint"), "external tools leave the gate")
+    failures = failures + check(ci_declares_tool_steps(), "ci declares the tool steps")
     let version = run_identity(["version"])
     failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.3", "version")
     let version_machine = run_identity(["version", "--json"])
