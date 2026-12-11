@@ -18,8 +18,7 @@ problem, propose a change and get it merged.
 
 - Open an issue first for a new command or a change to the CLI surface, so the
   shape is agreed before the code.
-- Fork the repository, branch from `main`, and open one pull request per
-  concern.
+- Branch from `main` and open one pull request per concern.
 
 ## Before you open the pull request
 

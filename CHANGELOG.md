@@ -158,8 +158,8 @@ Keep a Changelog; the project follows Semantic Versioning.
 - A failed check reports the standard output when the standard error is empty,
   so a `reuse` or `mdformat` failure names its cause.
 
-[Unreleased]: https://github.com/benmoussa-younes/identity/compare/v0.1.3...HEAD
-[0.1.3]: https://github.com/benmoussa-younes/identity/compare/v0.1.2...v0.1.3
-[0.1.2]: https://github.com/benmoussa-younes/identity/compare/v0.1.1...v0.1.2
-[0.1.1]: https://github.com/benmoussa-younes/identity/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/benmoussa-younes/identity/releases/tag/v0.1.0
+[Unreleased]: https://github.com/benmoussa-younes/identity/compare/0.1.3...HEAD
+[0.1.3]: https://github.com/benmoussa-younes/identity/compare/0.1.2...0.1.3
+[0.1.2]: https://github.com/benmoussa-younes/identity/compare/0.1.1...0.1.2
+[0.1.1]: https://github.com/benmoussa-younes/identity/compare/0.1.0...0.1.1
+[0.1.0]: https://github.com/benmoussa-younes/identity/releases/tag/0.1.0
