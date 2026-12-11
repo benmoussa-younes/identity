@@ -6,8 +6,7 @@ read before anything changes.
 
 ## Why
 
-- Every command prints a plan by default — `useradd --create-home --shell
-  /bin/bash alice` — and changes nothing until you add `--apply`.
+- Every command prints a plan by default — `useradd --create-home --shell /bin/bash alice` — and changes nothing until you add `--apply`.
 - The plan is an argument list, never a shell string, so quoting and injection
   cannot alter it.
 - `--json` prints the same plan as one object with `program` and `arguments`,

@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format follows
 Keep a Changelog; the project follows Semantic Versioning.
 
-## [Unreleased]
+## [Unreleased](https://github.com/benmoussa-younes/identity/compare/0.1.3...HEAD)
 
 ### Added
 
@@ -29,7 +29,7 @@ Keep a Changelog; the project follows Semantic Versioning.
 - The `docs/` directory is removed and ignored; its records stay in the git
   history and the user documentation moves to the website.
 
-## [0.1.3] - 2026-12-09
+## [0.1.3](https://github.com/benmoussa-younes/identity/compare/0.1.2...0.1.3) - 2026-12-09
 
 ### Changed
 
@@ -67,7 +67,7 @@ Keep a Changelog; the project follows Semantic Versioning.
   parser replaces it with `?` and validation omits the value. `version` accepts
   only `--json` and refuses any extra or repeated argument.
 
-## [0.1.2] - 2026-12-04
+## [0.1.2](https://github.com/benmoussa-younes/identity/compare/0.1.1...0.1.2) - 2026-12-04
 
 ### Fixed
 
@@ -76,7 +76,7 @@ Keep a Changelog; the project follows Semantic Versioning.
   unit tests). The command behaviour is unchanged apart from the reported
   version.
 
-## [0.1.1] - 2026-12-03
+## [0.1.1](https://github.com/benmoussa-younes/identity/compare/0.1.0...0.1.1) - 2026-12-03
 
 ### Added
 
@@ -88,7 +88,7 @@ Keep a Changelog; the project follows Semantic Versioning.
 - The `identity version --json` machine form: it prints one object with the
   `program` and the `version` instead of the plain line, which is unchanged.
 
-## [0.1.0] - 2026-12-02
+## [0.1.0](https://github.com/benmoussa-younes/identity/releases/tag/0.1.0) - 2026-12-02
 
 ### Added
 
@@ -157,9 +157,3 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - A failed check reports the standard output when the standard error is empty,
   so a `reuse` or `mdformat` failure names its cause.
-
-[Unreleased]: https://github.com/benmoussa-younes/identity/compare/0.1.3...HEAD
-[0.1.3]: https://github.com/benmoussa-younes/identity/compare/0.1.2...0.1.3
-[0.1.2]: https://github.com/benmoussa-younes/identity/compare/0.1.1...0.1.2
-[0.1.1]: https://github.com/benmoussa-younes/identity/compare/0.1.0...0.1.1
-[0.1.0]: https://github.com/benmoussa-younes/identity/releases/tag/0.1.0
