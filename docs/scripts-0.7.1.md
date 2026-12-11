@@ -33,6 +33,12 @@ The `self ci tool steps` check reads `.github/workflows/ci.yml` and fails when
 the workflow no longer declares one of the three, so the delegation cannot
 disappear silently.
 
+## The hook
+
+The pre-commit hook keeps the two checks it can run — `scripts format --check`
+and `scripts check --brief` on the staged `.scs` files — and launches no tool;
+a staged Markdown or YAML file is checked by CI.
+
 ## Warning exemption retired
 
 `SCRIPTS-LINT-0004` is retired: the runtime classifies a computed target at

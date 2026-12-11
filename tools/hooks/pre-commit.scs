@@ -75,52 +75,9 @@ function check_format(file: string) -> integer {
     }
 }
 
-function check_markdown(file: string) -> integer {
-    match process.run(process.request("mdformat", ["--check", file]).with_working_directory(root_path()).with_timeout(300000)) {
-        ok(completed) => {
-            return check(completed.exit_code == 0, "mdformat {file}", completed.standard_error)
-        }
-        error(failure) => {
-            return check(false, "mdformat {file}", failure.message)
-        }
-    }
-}
-
-function check_yaml(file: string) -> integer {
-    match process.run(process.request("yamllint", [file]).with_working_directory(root_path()).with_timeout(120000)) {
-        ok(completed) => {
-            return check(completed.exit_code == 0, "yamllint {file}", completed.standard_error)
-        }
-        error(failure) => {
-            return check(false, "yamllint {file}", failure.message)
-        }
-    }
-}
-
 for file in staged(".scs") {
     failures = failures + check_format(file)
     failures = failures + check_script(file)
-}
-
-for file in staged(".md") {
-    failures = failures + check_markdown(file)
-}
-
-for file in staged(".yml") {
-    failures = failures + check_yaml(file)
-}
-
-for file in staged(".yaml") {
-    failures = failures + check_yaml(file)
-}
-
-match process.run(process.request("reuse", ["lint"]).with_working_directory(root_path()).with_timeout(120000)) {
-    ok(completed) => {
-        failures = failures + check(completed.exit_code == 0, "reuse lint", completed.standard_error)
-    }
-    error(failure) => {
-        failures = failures + check(false, "reuse lint", failure.message)
-    }
 }
 
 let success = failures == 0
