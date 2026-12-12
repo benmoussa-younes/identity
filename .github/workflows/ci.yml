@@ -52,7 +52,7 @@ jobs:
       - name: Build the Debian package
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq debhelper lintian
+          sudo apt-get install -y -qq build-essential debhelper lintian
           dpkg-buildpackage -us -uc -b
           lintian --fail-on error,warning ../identity_*.deb
       - name: Upload the gate log
