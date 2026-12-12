@@ -290,6 +290,8 @@ function main() -> integer {
     failures = failures + check(run_hook() == 0, "pre-commit hook passes")
     failures = failures + check(gate_launchers.offending_line("let request = process.request(\"reuse\", [\"lint\"])") == "reuse", "launcher check finds a shebang tool")
     failures = failures + check(gate_launchers.offending_line("let request = process.request(\"/usr/bin/yamllint\", [])") == "yamllint", "launcher check finds a pathed tool")
+    failures = failures + check(gate_launchers.offending_line("let request = process.request( \"reuse\", [])") == "reuse", "launcher check tolerates a space")
+    failures = failures + check(gate_launchers.offending_line("let a = process.request(\"git\", []); let b = process.request(\"sh\", [])") == "sh", "launcher check reads every call on a line")
     failures = failures + check(gate_launchers.offending_line("let request = process.request(\"git\", [])") == "", "launcher check accepts a binary")
     failures = failures + check(gate_launchers.offending_line("let request = process.request(program, [])") == "", "launcher check ignores a computed program")
     failures = failures + check(repo.log_name("a70133b") == "gate-a70133b.log", "log name carries the revision")

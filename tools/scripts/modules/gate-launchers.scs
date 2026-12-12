@@ -13,32 +13,21 @@ function basename(program: string) -> string {
     return parts[parts.length() - 1]
 }
 
-public function program_named(line: string) -> string {
-    match line.find_all_regex("process\\.(request|spawn)\\(\"([^\"]+)\"") {
-        ok(matches) => {
-            if matches.length() == 0 {
-                return ""
-            }
-            let first_match = matches[0]
-            match first_match.index_of("\"") {
-                ok(start) => {
-                    match first_match.substring(start + 1, first_match.length() - start - 1) {
-                        ok(text) => {
-                            let mutable program = text
-                            if program.ends_with("\"") {
-                                match program.substring(0, program.length() - 1) {
-                                    ok(trimmed) => {
-                                        program = trimmed
-                                    }
-                                    error(_) => {}
-                                }
+function program_of(item: string) -> string {
+    match item.index_of("\"") {
+        ok(start) => {
+            match item.substring(start + 1, item.length() - start - 1) {
+                ok(text) => {
+                    let mutable program = text
+                    if program.ends_with("\"") {
+                        match program.substring(0, program.length() - 1) {
+                            ok(trimmed) => {
+                                program = trimmed
                             }
-                            return basename(program)
-                        }
-                        error(_) => {
-                            return ""
+                            error(_) => {}
                         }
                     }
+                    return basename(program)
                 }
                 error(_) => {
                     return ""
@@ -51,7 +40,7 @@ public function program_named(line: string) -> string {
     }
 }
 
-public function refused_program(program: string) -> boolean {
+function refused_program(program: string) -> boolean {
     let refused = ["sh", "bash", "dash", "ash", "zsh", "csh", "ksh", "mksh", "tcsh", "fish", "env", "xargs", "busybox", "toybox", "python", "python3", "perl", "ruby", "node", "php", "lua", "reuse", "mdformat", "yamllint"]
     for name in refused {
         if program == name {
@@ -62,11 +51,20 @@ public function refused_program(program: string) -> boolean {
 }
 
 public function offending_line(line: string) -> string {
-    let program = program_named(line)
-    if refused_program(program) {
-        return program
+    match line.find_all_regex("process\\.(request|spawn)\\(\\s*\"([^\"]+)\"") {
+        ok(matches) => {
+            for item in matches {
+                let program = program_of(item)
+                if refused_program(program) {
+                    return program
+                }
+            }
+            return ""
+        }
+        error(_) => {
+            return ""
+        }
     }
-    return ""
 }
 
 public function check(root: path) -> list<string> {
