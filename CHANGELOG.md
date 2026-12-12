@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format follows
 Keep a Changelog; the project follows Semantic Versioning.
 
-## [Unreleased](https://github.com/benmoussa-younes/identity/compare/0.1.3...HEAD)
+## [0.2.0](https://github.com/benmoussa-younes/identity/compare/0.1.3...0.2.0) - 2026-12-12
 
 ### Added
 
@@ -36,19 +36,15 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - The `identity --help` synopsis writes `--groups <text>` and `--shell <path>`,
   matching the generated per-command help.
-
 - The README answers the five questions in order — what, why, get started, help
   and maintainers — and links the interpreter project.
-
 - The project runs on `scripts` 0.7.1. The runtime refuses a shebang process
   target, so `reuse`, `mdformat` and `yamllint` are CI steps and the gate runs
   `tree`, `secrets`, `format`, `lint`, `tests`, `launchers`, `shellcheck` and
   `self`; the pre-commit hook keeps the `.scs` checks only; the
   `self ci tool steps` check fails when the workflow drops one of the three.
-
 - `SCRIPTS-LINT-0004` is retired: every `.scs` file, the five launchers
   included, is checked with `--deny-warnings`.
-
 - The `docs/` directory is removed and ignored; its records stay in the git
   history and the user documentation moves to the website.
 
