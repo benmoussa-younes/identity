@@ -59,6 +59,8 @@ red gate stops.
 - Ask before a new dependency, a gate-contract change, a licence change or a
   public-surface change.
 - A reviewer reads a clone of the repository, never the live tree.
+- `debian/rules` is the one packaging file whose recipe runs `/bin/sh`; the
+  no-shell rule covers the project's programs, not the Debian build.
 - Check the owner's sibling repositories for the house pattern before
   inventing a convention.
 - The code is GPL-3.0-or-later and the documentation CC-BY-SA-4.0;

@@ -104,7 +104,7 @@ Run the rendered command.
 Without it the command is only printed.
 .TP
 .B \-\-dry\-run
-State that no change is made and exit 0.
+Print the plan, change nothing and exit 0.
 It wins over
 .BR \-\-apply .
 .TP
@@ -128,12 +128,15 @@ End option parsing; every later token is positional.
 .B 0
 Success.
 .TP
-.B 1
-A system command failed, or the plan could not be rendered.
+.B \fIn\fR
+With
+.BR \-\-apply ,
+the exit status of the system command that ran.
 .TP
 .B 2
 Usage error: an unknown command, an invalid name, an invalid path, a repeated
-option or a missing positional argument.
+option or a missing positional argument; also a system command that cannot be
+launched, or a plan that cannot be rendered.
 .SH FILES
 .TP
 .I /usr/lib/identity/bin/identity
@@ -153,9 +156,6 @@ Run
 with a trusted
 .BR PATH ,
 especially as root.
-.TP
-.B TMPDIR
-Where the development gate writes its log; it is not part of the interface.
 .SH SECURITY
 The system tools are resolved from
 .B PATH
