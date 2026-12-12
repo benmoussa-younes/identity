@@ -11,4 +11,5 @@ override_dh_install:
 
 override_dh_fixperms:
 	dh_fixperms
+	find debian/identity/usr/lib/identity -name "*.scs" -exec chmod 0755 {} +
 	chmod 0755 debian/identity/usr/lib/identity/bin/identity
