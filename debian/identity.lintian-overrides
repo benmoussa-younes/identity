@@ -1,4 +1,4 @@
-identity: unusual-interpreter -S [usr/lib/identity/bin/identity.scs]
+identity: unusual-interpreter -S [usr/lib/identity/bin/identity]
 identity: unusual-interpreter -S [usr/lib/identity/commands/group/add.scs]
 identity: unusual-interpreter -S [usr/lib/identity/commands/group/create.scs]
 identity: unusual-interpreter -S [usr/lib/identity/commands/group/delete.scs]
