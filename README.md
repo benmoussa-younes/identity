@@ -56,18 +56,19 @@ the planned `permission` and `policy` commands.
 Early development: the five `user` and `group` commands are shipped; the
 `permission` and `policy` commands are planned.
 
-## Help
+## Support
 
-- Questions and bugs:
-  [github.com/benmoussa-younes/identity/issues](https://github.com/benmoussa-younes/identity/issues)
-- Security: [`SECURITY.md`](SECURITY.md) — report privately, not in an issue.
-- Changes: [`CHANGELOG.md`](CHANGELOG.md).
-- Licence: [`LICENSE`](LICENSE).
+- A defect or a question: open an issue on
+  [GitHub](https://github.com/benmoussa-younes/identity/issues).
+- A security report: **not** a public issue — follow [`SECURITY.md`](SECURITY.md).
+- Changes: [`CHANGELOG.md`](CHANGELOG.md); licence: [`LICENSE`](LICENSE).
 
 ## Maintainers
 
 Younes BENMOUSSA ([@benmoussa-younes](https://github.com/benmoussa-younes))
-maintains the project.
+maintains the project. External contributions are not accepted at this time;
+unsolicited pull requests or patches may be closed without review. See
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Development
 

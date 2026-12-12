@@ -9,8 +9,8 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - `identity version --help` prints the command synopsis instead of refusing the
   argument.
-- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, a bug-report issue form and a pull
-  request template.
+- `CONTRIBUTING.md` states the maintainer workflow and that external
+  contributions are not accepted.
 
 ### Changed
 

@@ -2,43 +2,67 @@
 
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 
-# Contributing to identity
+# Contributing
 
-Thank you for taking the time to contribute. This page says how to report a
-problem, propose a change and get it merged.
+`identity` is a `.scs` CLI that renders explicit user, group, permission and
+policy commands. A change is accepted when it keeps that promise and passes the
+gate.
 
-## Report a problem
-
-- A bug or a wrong plan: open an issue with the command, the output you got and
-  the output you expected.
-- A security problem: do **not** open an issue; follow [`SECURITY.md`](SECURITY.md).
-- A question: open an issue and say so in the title.
-
-## Propose a change
-
-- Open an issue first for a new command or a change to the CLI surface, so the
-  shape is agreed before the code.
-- Branch from `main` and open one pull request per concern.
-
-## Before you open the pull request
+## Before you write
 
 - The project is `.scs` only: no shell, Python, Perl, Ruby or JavaScript file,
   including a temporary one.
-- The gate must pass on your head commit:
-  `scripts run tools/scripts/binaries/gate.scs all`.
-- The layout and the code rules are [`AGENTS.md`](AGENTS.md),
-  [`STYLE.md`](STYLE.md) and [`scripts/AGENTS.md`](scripts/AGENTS.md).
+- The entry, the commands and the modules keep their one-concern split; the
+  rules are [`AGENTS.md`](AGENTS.md), [`STYLE.md`](STYLE.md) and
+  [`scripts/AGENTS.md`](scripts/AGENTS.md).
 - A command renders a plan by default, `--apply` performs it and `--json` is
   the machine form; a change is validated before it is rendered.
 
-## The pull request
+## External contributions
 
-- One imperative line per commit, no prefix, signed.
-- The description says what changed, how you tested it and the gate verdict.
-- The CI runs the Markdown, YAML and licence checks the gate cannot launch.
+External contributions are **not accepted at this time**. `identity` is
+maintained by the owner; unsolicited pull requests, patches and issues may be
+closed without review. This policy does not limit the rights the licences grant
+you: the source is free software, and you may fork it and modify it under the
+licence terms.
 
-## Licence
+## Support and warranty
 
-The code is GPL-3.0-or-later and the documentation CC-BY-SA-4.0; by
-contributing you agree to licence your contribution under the same terms. A new
-file carries its SPDX header and its `REUSE.toml` entry.
+No support, service level or warranty is provided, express or implied. The code
+is GPL-3.0-or-later and the documentation CC-BY-SA-4.0, without warranty, as
+stated in [`LICENSE`](LICENSE), `LICENSES/` and [`REUSE.toml`](REUSE.toml). You
+are responsible for the machine you change and for complying with the licences
+when you redistribute or modify the code.
+
+## What a change must carry
+
+- A plan a human can read before it runs.
+- Validation before the render.
+- No shell string: the system command is an argument list.
+- A fake `PATH`: no test touches the host or needs root.
+
+## The gate
+
+Run from the repository root; a change is not done until it passes:
+
+```sh
+scripts run tools/scripts/binaries/gate.scs all
+```
+
+The gate runs the tree, secret, format, lint, test, shellcheck and self checks;
+the CI adds `reuse lint`, `mdformat --check .` and `yamllint .`.
+
+## Commits
+
+- One branch per task, `work/<slug>`.
+- English, imperative subject; the body says why.
+- One concern per commit, signed.
+
+## Licence of a contribution
+
+The code is GPL-3.0-or-later; the documentation is CC-BY-SA-4.0. By sending a
+change you agree that it is distributed under those terms.
+
+## Reporting a vulnerability
+
+Do not open a public issue. Follow [`SECURITY.md`](SECURITY.md).
