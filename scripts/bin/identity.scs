@@ -171,7 +171,7 @@ match command_path(bin = script_bin(), arguments = arguments) {
             if arguments.length() >= 2 and command_name_valid(arguments[1]) {
                 label = "{arguments[0]} {arguments[1]}"
             }
-            match label.replace_regex("[\\p\{Cc\}]", "?") {
+            match label.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
                 ok(clean) => {
                     io.write_standard_error_line("identity: unknown command: {clean}")
                 }

@@ -18,6 +18,11 @@ Keep a Changelog; the project follows Semantic Versioning.
   `/usr/bin`, `/sbin` or `/bin` is refused.
 - The Debian package no longer ships `modules/interpreter.scs`, which only the
   tools and the hook import.
+- The installer refuses `--prefix` without a directory, a stray argument and a
+  checkout path it cannot embed in the launcher; the launcher embeds the entry
+  path through `json.encode`.
+- The shell path is restricted to `/` followed by letters, digits, `.`, `_`,
+  `+`, `/` and `-`; a `;`, a space, a `:` or a control character is refused.
 - `identity describe` prints the command catalogue as one JSON document, with
   the planned commands marked; `identity describe user create` narrows it to
   one command.

@@ -60,6 +60,30 @@ function prefix_without_value(arguments: list<string>) -> boolean {
     return false
 }
 
+function path_embeddable(text: string) -> boolean {
+    if text.contains("\{") or text.contains("\}") or text.contains("\"") or text.contains("\\") {
+        return false
+    }
+    match text.matches("[\\p\{Cc\}\\p\{Cf\}]") {
+        ok(found) => {
+            return not found
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function prefix_count(arguments: list<string>) -> integer {
+    let mutable count = 0
+    for item in arguments {
+        if item == "--prefix" {
+            count = count + 1
+        }
+    }
+    return count
+}
+
 let arguments = process.arguments()
 let unknown = unknown_option(arguments = arguments)
 if unknown != "" {
@@ -78,7 +102,27 @@ if stray != "" {
     io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
     process.exit_with_code(2)
 }
+if prefix_count(arguments = arguments) > 1 {
+    io.write_standard_error_line("identity install: --prefix may be given once")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
 let mutable prefix_text = option_value(arguments = arguments, name = "--prefix")
+if prefix_text == "--prefix" {
+    io.write_standard_error_line("identity install: --prefix needs a directory")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
+if arguments.contains("--prefix") and prefix_text.trim_whitespace() == "" {
+    io.write_standard_error_line("identity install: --prefix needs a directory")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
+if prefix_text.starts_with("-") {
+    io.write_standard_error_line("identity install: --prefix needs a directory")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
 if prefix_text == "" {
     let home = environment.get_variable("HOME").value_or("")
     if home == "" {
@@ -89,8 +133,13 @@ if prefix_text == "" {
 }
 let prefix = prefix_text.to_path()
 let entry = root_path() / "scripts" / "bin" / "identity.scs"
+let entry_text = entry.to_string()
+if not path_embeddable(entry_text) {
+    io.write_standard_error_line("identity install: the checkout path holds a character that cannot go in the launcher")
+    process.exit_with_code(1)
+}
 if not filesystem.path_exists(entry) {
-    io.write_standard_error_line("identity install: the entry is missing: {entry}")
+    io.write_standard_error_line("identity install: the entry is missing: {entry_text}")
     process.exit_with_code(1)
 }
 match filesystem.make_directory_tree(prefix) {
@@ -102,7 +151,15 @@ match filesystem.make_directory_tree(prefix) {
 }
 let copyright_line = "# SPDX-FileCopyright" + "Text: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
 let licence_line = "# SPDX-License" + "-Identifier: GPL-3.0-or-later"
-let request_target = json.encode(entry.to_string()).value_or("\"?\"")
+let request_target = match json.encode(entry_text) {
+    ok(text) => {
+        text
+    }
+    error(failure) => {
+        io.write_standard_error_line("identity install: {failure.message}")
+        process.exit_with_code(1)
+    }
+}
 let launcher = "#!/usr/bin/env -S scripts run --no-warnings\n{copyright_line}\n{licence_line}\n\nmatch process.run_inherit(process.request({request_target}, process.arguments())) \{\n    ok(exit_code) => \{\n        process.exit_with_code(exit_code)\n    \}\n    error(failure) => \{\n        io.write_standard_error_line(\"identity: \{failure.message\}\")\n        process.exit_with_code(1)\n    \}\n\}\n"
 let target = prefix / "identity"
 match filesystem.write_file_overwrite(launcher, target) {

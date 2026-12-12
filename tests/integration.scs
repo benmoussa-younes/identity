@@ -227,9 +227,36 @@ function main() -> integer {
     }
     empty_handle.release().ignore_error()
 
-    fake_handle.release().ignore_error()
+    let no_value = process.run(process.request("./tools/install.scs", ["--prefix"]).with_working_directory(root_path()).with_timeout(60000))
+    match no_value {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2, "installer refuses an empty --prefix", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "installer empty --prefix run", failure.message)
+        }
+    }
+    let stray = process.run(process.request("./tools/install.scs", ["stray"]).with_working_directory(root_path()).with_timeout(60000))
+    match stray {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2, "installer refuses a stray argument", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "installer stray run", failure.message)
+        }
+    }
 
-    if failures == 0 {
+    let repeated = process.run(process.request("./tools/install.scs", ["--prefix", "a", "--prefix", "b"]).with_working_directory(root_path()).with_timeout(60000))
+    match repeated {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2, "installer refuses a repeated --prefix", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "installer repeated --prefix run", failure.message)
+        }
+    }
+
+    fake_handle.release().ignore_error()
         io.write_standard_output_line("PASS integration")
         return 0
     }
