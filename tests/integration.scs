@@ -257,6 +257,8 @@ function main() -> integer {
     }
 
     fake_handle.release().ignore_error()
+
+    if failures == 0 {
         io.write_standard_output_line("PASS integration")
         return 0
     }
