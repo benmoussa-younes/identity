@@ -1,0 +1,30 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../modules/catalogue.scs" as catalogue
+import "../modules/cli.scs" as command_line
+
+let definition = catalogue.describe_definition()
+let parsed = command_line.parse_or_exit(definition, process.arguments())
+let domain = command_line.optional_text(parsed, "domain").value_or("")
+let verb = command_line.optional_text(parsed, "verb").value_or("")
+match catalogue.describe(domain = domain, verb = verb) {
+    ok(commands) => {
+        let document = catalogue.DescribeDocument(schema_version = 1, program = "identity", version = "0.1.3", commands = commands)
+        match json.encode(document) {
+            ok(text) => {
+                io.write_standard_output_line(text)
+                process.exit_with_code(0)
+            }
+            error(failure) => {
+                io.write_standard_error_line("identity: {failure.message}")
+                process.exit_with_code(2)
+            }
+        }
+    }
+    error(message) => {
+        io.write_standard_error_line("identity: {message}")
+        process.exit_with_code(2)
+    }
+}

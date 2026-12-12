@@ -1,0 +1,150 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./cli.scs" as command_line
+
+public record CommandDescription {
+    name: string,
+    planned: boolean,
+    description: string,
+    options: list<cli_option>,
+    positionals: list<cli_option>
+}
+
+public record DescribeDocument {
+    schema_version: integer,
+    program: string,
+    version: string,
+    commands: list<CommandDescription>
+}
+
+record Entry {
+    name: string,
+    planned: boolean,
+    definition: cli_definition
+}
+
+public function describe_definition() -> cli_definition {
+    return cli.definition("identity describe [DOMAIN] [VERB]", [], [cli.positional("domain", "text", false, []), cli.positional("verb", "text", false, [])])
+}
+
+function version_definition() -> cli_definition {
+    return cli.definition("identity version [--json]", [cli.option("json", "boolean", false, [])], [])
+}
+
+public function user_create_definition() -> cli_definition {
+    return cli.definition(
+        "identity user create NAME [--groups <text>] [--shell <path>] [--apply]",
+        command_line.options([cli.option("shell", "path", false, []), cli.option("groups", "text", false, [])]),
+        [cli.positional("name", "text", true, [])]
+    )
+}
+
+public function user_delete_definition() -> cli_definition {
+    return cli.definition(
+        "identity user delete NAME [--apply]",
+        command_line.options([]),
+        [cli.positional("name", "text", true, [])]
+    )
+}
+
+public function group_create_definition() -> cli_definition {
+    return cli.definition(
+        "identity group create NAME [--apply]",
+        command_line.options([]),
+        [cli.positional("name", "text", true, [])]
+    )
+}
+
+public function group_add_definition() -> cli_definition {
+    return cli.definition(
+        "identity group add USER GROUP [--apply]",
+        command_line.options([]),
+        [cli.positional("user", "text", true, []), cli.positional("group", "text", true, [])]
+    )
+}
+
+public function group_delete_definition() -> cli_definition {
+    return cli.definition(
+        "identity group delete NAME [--apply]",
+        command_line.options([]),
+        [cli.positional("name", "text", true, [])]
+    )
+}
+
+function permission_set_definition() -> cli_definition {
+    return cli.definition(
+        "identity permission set PATH [--mode MODE] [--owner USER] [--group GROUP] [--apply]",
+        command_line.options([cli.option("mode", "text", false, []), cli.option("owner", "text", false, []), cli.option("group", "text", false, [])]),
+        [cli.positional("path", "path", true, [])]
+    )
+}
+
+function policy_plan_definition() -> cli_definition {
+    return cli.definition(
+        "identity policy plan FILE",
+        [],
+        [cli.positional("file", "path", true, [])]
+    )
+}
+
+function policy_apply_definition() -> cli_definition {
+    return cli.definition(
+        "identity policy apply FILE [--apply]",
+        command_line.options([]),
+        [cli.positional("file", "path", true, [])]
+    )
+}
+
+function entries() -> list<Entry> {
+    return [
+        Entry(name = "version", planned = false, definition = version_definition()),
+        Entry(name = "describe", planned = false, definition = describe_definition()),
+        Entry(name = "user create", planned = false, definition = user_create_definition()),
+        Entry(name = "user delete", planned = false, definition = user_delete_definition()),
+        Entry(name = "group create", planned = false, definition = group_create_definition()),
+        Entry(name = "group add", planned = false, definition = group_add_definition()),
+        Entry(name = "group delete", planned = false, definition = group_delete_definition()),
+        Entry(name = "permission set", planned = true, definition = permission_set_definition()),
+        Entry(name = "policy plan", planned = true, definition = policy_plan_definition()),
+        Entry(name = "policy apply", planned = true, definition = policy_apply_definition())
+    ]
+}
+
+function matches(item: CommandDescription, domain: string, verb: string) -> boolean {
+    if domain == "" and verb == "" {
+        return true
+    }
+    if domain == "" {
+        return false
+    }
+    if verb == "" {
+        return item.name == domain or item.name.starts_with(domain + " ")
+    }
+    return item.name == domain + " " + verb
+}
+
+public function describe(domain: string, verb: string) -> result<list<CommandDescription>, string> {
+    let mutable selected: list<CommandDescription> = []
+    for entry in entries() {
+        let item = CommandDescription(
+            name = entry.name,
+            planned = entry.planned,
+            description = entry.definition.description,
+            options = entry.definition.options,
+            positionals = entry.definition.positionals
+        )
+        if matches(item = item, domain = domain, verb = verb) {
+            selected.append(item)
+        }
+    }
+    if selected.length() == 0 {
+        let mutable asked = domain
+        if verb != "" {
+            asked = "{domain} {verb}"
+        }
+        return error("unknown command: {asked}")
+    }
+    return ok(selected)
+}

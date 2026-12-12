@@ -2,6 +2,11 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+record CommandTarget {
+    path: path,
+    consumed: integer
+}
+
 function usage() -> unit {
     io.write_standard_output_line("identity — users, groups, permissions and policies")
     io.write_standard_output_line("")
@@ -9,6 +14,7 @@ function usage() -> unit {
     io.write_standard_output_line("")
     io.write_standard_output_line("  identity --help")
     io.write_standard_output_line("  identity version")
+    io.write_standard_output_line("  identity describe [DOMAIN] [VERB]")
     io.write_standard_output_line("")
     io.write_standard_output_line("  identity user create NAME [--groups <text>] [--shell <path>] [--apply]")
     io.write_standard_output_line("  identity user delete NAME [--apply]")
@@ -38,31 +44,47 @@ function command_name_valid(value: string) -> boolean {
     }
 }
 
-function command_path(bin: path, arguments: list<string>) -> result<path, string> {
-    if arguments.length() < 2 {
+function command_path(bin: path, arguments: list<string>) -> result<CommandTarget, string> {
+    if arguments.length() < 1 {
         return error("missing command")
     }
     let domain = arguments[0]
-    let verb = arguments[1]
-    if not command_name_valid(domain) or not command_name_valid(verb) {
+    if not command_name_valid(domain) {
         return error("unknown command")
     }
     let commands = (bin.parent().parent() / "commands").normalized()
     let root = filesystem.get_real_path(commands).value_or(commands)
-    let candidate = (root / domain / "{verb}.scs").normalized()
     let prefix = root.to_string() + "/"
+    if arguments.length() >= 2 and command_name_valid(arguments[1]) {
+        let verb = arguments[1]
+        let two_word = (root / domain / "{verb}.scs").normalized()
+        if two_word.to_string().starts_with(prefix) and filesystem.path_exists(two_word) {
+            match filesystem.get_real_path(two_word) {
+                ok(real) => {
+                    if real.to_string().starts_with(prefix) {
+                        return ok(CommandTarget(path = real, consumed = 2))
+                    }
+                    return error("unknown command")
+                }
+                error(_) => {
+                    return ok(CommandTarget(path = two_word, consumed = 2))
+                }
+            }
+        }
+    }
+    let candidate = (root / "{domain}.scs").normalized()
     if not candidate.to_string().starts_with(prefix) {
         return error("unknown command")
     }
     match filesystem.get_real_path(candidate) {
         ok(real) => {
             if real.to_string().starts_with(prefix) {
-                return ok(real)
+                return ok(CommandTarget(path = real, consumed = 1))
             }
             return error("unknown command")
         }
         error(_) => {
-            return ok(candidate)
+            return ok(CommandTarget(path = candidate, consumed = 1))
         }
     }
 }
@@ -135,15 +157,19 @@ if arguments[0] == "--version" or arguments[0] == "version" {
 }
 
 match command_path(bin = script_bin(), arguments = arguments) {
-    ok(command) => {
-        if not filesystem.path_exists(command) {
-            io.write_standard_error_line("identity: unknown command: {arguments[0]} {arguments[1]}")
+    ok(target) => {
+        if not filesystem.path_exists(target.path) {
+            let mutable label = arguments[0]
+            if arguments.length() >= 2 {
+                label = "{arguments[0]} {arguments[1]}"
+            }
+            io.write_standard_error_line("identity: unknown command: {label}")
             usage()
             process.exit_with_code(2)
         }
-        match arguments.slice(2, arguments.length() - 2) {
+        match arguments.slice(target.consumed, arguments.length() - target.consumed) {
             ok(rest) => {
-                let mutable request_arguments: list<string> = ["run", command.to_string()]
+                let mutable request_arguments: list<string> = ["run", target.path.to_string()]
                 for item in rest {
                     request_arguments.append(item)
                 }

@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
 import "../../modules/group.scs" as group
 import "../../modules/user.scs" as user
@@ -32,11 +33,7 @@ function split_groups(text: string) -> list<string> {
     return names
 }
 
-let definition = cli.definition(
-    "identity user create NAME [--groups <text>] [--shell <path>] [--apply]",
-    command_line.options([cli.option("shell", "path", false, []), cli.option("groups", "text", false, [])]),
-    [cli.positional("name", "text", true, [])]
-)
+let definition = catalogue.user_create_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 let name = command_line.required_text(parsed, "name") or exit(2, "identity: user create requires NAME")
 if not user.name_valid(name) {
