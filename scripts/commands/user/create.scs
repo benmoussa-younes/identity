@@ -25,11 +25,8 @@ if not user.name_valid(name) {
 }
 
 let shell_path = command_line.optional_path(parsed, "shell").value_or("/bin/bash".to_path())
-if not shell_path.is_absolute() {
-    command_line.refuse("shell must be an absolute path")
-}
 let shell = shell_path.to_string()
-if command_line.control_character_present(shell) {
+if not user.shell_valid(shell) {
     command_line.refuse("invalid shell path")
 }
 let mutable groups: list<string> = []

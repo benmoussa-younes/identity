@@ -31,10 +31,50 @@ function unknown_option(arguments: list<string>) -> string {
     return ""
 }
 
+function stray_argument(arguments: list<string>) -> string {
+    let mutable index = 0
+    while index < arguments.length() {
+        if arguments[index] == "--prefix" {
+            index = index + 2
+        } else if arguments[index].starts_with("--") {
+            index = index + 1
+        } else {
+            return arguments[index]
+        }
+    }
+    return ""
+}
+
+function prefix_without_value(arguments: list<string>) -> boolean {
+    let mutable index = 0
+    while index < arguments.length() {
+        if arguments[index] == "--prefix" {
+            if index + 1 >= arguments.length() {
+                return true
+            }
+            index = index + 2
+        } else {
+            index = index + 1
+        }
+    }
+    return false
+}
+
 let arguments = process.arguments()
 let unknown = unknown_option(arguments = arguments)
 if unknown != "" {
     io.write_standard_error_line("identity install: unknown option: {unknown}")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
+if prefix_without_value(arguments = arguments) {
+    io.write_standard_error_line("identity install: --prefix needs a directory")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
+let stray = stray_argument(arguments = arguments)
+if stray != "" {
+    io.write_standard_error_line("identity install: unexpected argument: {stray}")
     io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
     process.exit_with_code(2)
 }
@@ -62,7 +102,8 @@ match filesystem.make_directory_tree(prefix) {
 }
 let copyright_line = "# SPDX-FileCopyright" + "Text: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
 let licence_line = "# SPDX-License" + "-Identifier: GPL-3.0-or-later"
-let launcher = "#!/usr/bin/env -S scripts run --no-warnings\n{copyright_line}\n{licence_line}\n\nmatch process.run_inherit(process.request(\"{entry}\", process.arguments())) \{\n    ok(exit_code) => \{\n        process.exit_with_code(exit_code)\n    \}\n    error(failure) => \{\n        io.write_standard_error_line(\"identity: \{failure.message\}\")\n        process.exit_with_code(1)\n    \}\n\}\n"
+let request_target = json.encode(entry.to_string()).value_or("\"?\"")
+let launcher = "#!/usr/bin/env -S scripts run --no-warnings\n{copyright_line}\n{licence_line}\n\nmatch process.run_inherit(process.request({request_target}, process.arguments())) \{\n    ok(exit_code) => \{\n        process.exit_with_code(exit_code)\n    \}\n    error(failure) => \{\n        io.write_standard_error_line(\"identity: \{failure.message\}\")\n        process.exit_with_code(1)\n    \}\n\}\n"
 let target = prefix / "identity"
 match filesystem.write_file_overwrite(launcher, target) {
     ok(_) => {}

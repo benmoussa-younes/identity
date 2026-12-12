@@ -125,8 +125,15 @@ public function ensure_trusted(name: string) -> unit {
     match process.find_program_path(name) {
         ok(found) => {
             let resolved = found.to_string()
-            if process.identifier() == 0 and not trusted_location(resolved) {
-                refuse("{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin: {resolved}")
+            if system.effective_user_id() == 0 and not trusted_location(resolved) {
+                match resolved.replace_regex("[\\p\{Cc\}]", "?") {
+                    ok(clean) => {
+                        refuse("{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin: {clean}")
+                    }
+                    error(_) => {
+                        refuse("{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin")
+                    }
+                }
             }
         }
         error(_) => {

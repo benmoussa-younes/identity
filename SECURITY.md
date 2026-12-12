@@ -30,6 +30,11 @@ caller's privileges; run `identity` with a trusted `PATH`, especially as root.
 integration tests use a fake `PATH` deliberately; that is a test facility, not
 a user configuration.
 
+With `--apply` as root, the tool is resolved first and refused unless it lives
+in `/usr/sbin`, `/usr/bin`, `/sbin` or `/bin`. The tool is resolved again at
+launch, because the request target stays literal; a writable directory earlier
+in `PATH` leaves that window, so `secure_path` remains the mitigation.
+
 ## Command dispatch
 
 The entry accepts only `^[a-z][a-z0-9_-]*$` command names, normalizes the

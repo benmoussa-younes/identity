@@ -9,7 +9,8 @@ per shared behaviour.
   validates the command name, resolves the command and runs it.
 - `commands/describe.scs` — the one-word command that prints the catalogue.
 - `modules/cli.scs` — the command support: the plan record, the enums, the
-  parser, the renderer, the applied-request runner and the shared refusals.
+  parser, the renderer, the applied-request runner, the shared refusals and the
+  trusted-location guard on `--apply`.
 - `modules/catalogue.scs` — the one definition of every command; `--help` and
   `describe` both read it.
 - `modules/interpreter.scs` — the running-binary lookup for the tools and the

@@ -145,6 +145,7 @@ function main() -> integer {
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply.log")
     failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply-json.log")
     failures = failures + check_dry_run(name = "user create default", arguments = ["user", "create", "alice"], plan = "useradd", fake = fake, log = fake / "user-create-default.log")
+    failures = failures + check_dry_run(name = "user create apply dry-run", arguments = ["user", "create", "alice", "--apply", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-apply-dry-run.log")
     failures = failures + check_dry_run(name = "user create dry-run", arguments = ["user", "create", "alice", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-dry-run.log")
     failures = failures + check_exit_code(name = "user create exit code", arguments = ["user", "create", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-create-exit.log")
 
@@ -193,6 +194,38 @@ function main() -> integer {
             failures = failures + check(false, "install launcher", failure.message)
         }
     }
+
+    let empty_handle = match filesystem.create_temporary_directory("identity-empty-path") {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL empty path directory: {failure.message}")
+            fake_handle.release().ignore_error()
+            return 1
+        }
+    }
+    let empty_path = match empty_handle.path() {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL empty path: {failure.message}")
+            empty_handle.release().ignore_error()
+            fake_handle.release().ignore_error()
+            return 1
+        }
+    }
+    let missing = process.run(process.request("./scripts/bin/identity.scs", ["user", "create", "alice", "--apply"]).with_working_directory(root_path()).with_environment({"PATH": empty_path.to_string()}).with_timeout(120000))
+    match missing {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("not on PATH"), "apply refuses a missing tool", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "apply refuses a missing tool run", failure.message)
+        }
+    }
+    empty_handle.release().ignore_error()
 
     fake_handle.release().ignore_error()
 
