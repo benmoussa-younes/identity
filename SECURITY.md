@@ -13,7 +13,7 @@ GitHub Security Advisories is the preferred route: open the **Security** tab
 and choose **Report a vulnerability**. If that form is unavailable, write to
 the address above.
 
-Include the version from `CHANGELOG.md`, the command or file and line, a
+Include the output of `identity version`, the command or file and line, a
 reproduction without a real credential, and the impact you believe it has.
 
 ## Supported versions

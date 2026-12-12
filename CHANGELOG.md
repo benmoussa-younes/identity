@@ -34,9 +34,9 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - The project runs on `scripts` 0.7.1. The runtime refuses a shebang process
   target, so `reuse`, `mdformat` and `yamllint` are CI steps and the gate runs
-  `tree`, `secrets`, `format`, `lint`, `tests`, `shellcheck` and `self`; the
-  pre-commit hook keeps the `.scs` checks only; the `self ci tool steps` check
-  fails when the workflow drops one of the three.
+  `tree`, `secrets`, `format`, `lint`, `tests`, `launchers`, `shellcheck` and
+  `self`; the pre-commit hook keeps the `.scs` checks only; the `self ci tool
+  steps` check fails when the workflow drops one of the three.
 
 - `SCRIPTS-LINT-0004` is retired: every `.scs` file, the five launchers
   included, is checked with `--deny-warnings`.

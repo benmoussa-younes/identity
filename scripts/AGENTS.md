@@ -7,8 +7,13 @@ per shared behaviour.
 
 - `bin/identity.scs` — the one entry point; it is self-contained (no imports),
   validates the command name, resolves the command and runs it.
+- `commands/describe.scs` — the one-word command that prints the catalogue.
 - `modules/cli.scs` — the command support: the plan record, the enums, the
-  parser, the renderer and the applied-request runner.
+  parser, the renderer, the applied-request runner and the shared refusals.
+- `modules/catalogue.scs` — the one definition of every command; `--help` and
+  `describe` both read it.
+- `modules/interpreter.scs` — the running-binary lookup for the tools and the
+  hook; the entry carries its own copy.
 - `commands/<domain>/<verb>.scs` — one command, thin: it reads its arguments,
   calls the modules and prints the plan or the result.
 - `modules/*.scs` — the shared code; a module exports `public` functions,
@@ -37,7 +42,8 @@ per shared behaviour.
   `tools/scripts/binaries/lint.scs` and `tools/hooks/pre-commit.scs` — resolve
   the running interpreter through `/proc/self/exe`; they are checked like
   every other file.
-- A new command extends the usage text in `bin/identity.scs` in the same change.
+- A new command adds its definition to `modules/catalogue.scs` and its synopsis
+to the usage text in `bin/identity.scs` in the same change.
 - A command name is `^[a-z][a-z0-9_-]*$` and its resolved real path stays under
   `commands/`; the entry refuses anything else.
 - A secret never enters the repository, an argument list or a prompt.
