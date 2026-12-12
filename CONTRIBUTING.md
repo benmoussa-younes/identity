@@ -49,7 +49,8 @@ Run from the repository root; a change is not done until it passes:
 scripts run tools/scripts/binaries/gate.scs all
 ```
 
-The gate runs the tree, secret, format, lint, test, shellcheck and self checks;
+The gate runs the tree, secret, format, lint, test, launcher, shellcheck and
+self checks;
 the CI adds `reuse lint`, `mdformat --check .` and `yamllint .`.
 
 ## Commits
