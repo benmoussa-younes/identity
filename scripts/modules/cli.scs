@@ -68,8 +68,20 @@ public function optional_path(parsed: cli_arguments, name: string) -> option<pat
     }
 }
 
-public function required_text(parsed: cli_arguments, name: string) -> option<string> {
-    return optional_text(parsed, name)
+public function refuse(message: string) -> unit {
+    io.write_standard_error_line("identity: {message}")
+    process.exit_with_code(2)
+}
+
+public function control_character_present(value: string) -> boolean {
+    match value.matches("[\\p\{Cc\}]") {
+        ok(found) => {
+            return found
+        }
+        error(_) => {
+            return true
+        }
+    }
 }
 
 function mode_of(parsed: cli_arguments) -> Mode {

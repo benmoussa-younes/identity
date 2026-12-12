@@ -7,22 +7,6 @@ import "../../modules/cli.scs" as command_line
 import "../../modules/group.scs" as group
 import "../../modules/user.scs" as user
 
-function refuse(message: string) -> unit {
-    io.write_standard_error_line("identity: {message}")
-    process.exit_with_code(2)
-}
-
-function control_character_present(value: string) -> boolean {
-    match value.matches("[\\p\{Cc\}]") {
-        ok(found) => {
-            return found
-        }
-        error(_) => {
-            return true
-        }
-    }
-}
-
 function split_groups(text: string) -> list<string> {
     let mutable names: list<string> = []
     for name in text.split(",") {
@@ -35,18 +19,18 @@ function split_groups(text: string) -> list<string> {
 
 let definition = catalogue.user_create_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let name = command_line.required_text(parsed, "name") or exit(2, "identity: user create requires NAME")
+let name = command_line.optional_text(parsed, "name") or exit(2, "identity: user create requires NAME")
 if not user.name_valid(name) {
-    refuse("invalid user name")
+    command_line.refuse("invalid user name")
 }
 
 let shell_path = command_line.optional_path(parsed, "shell").value_or("/bin/bash".to_path())
 if not shell_path.is_absolute() {
-    refuse("shell must be an absolute path")
+    command_line.refuse("shell must be an absolute path")
 }
 let shell = shell_path.to_string()
-if control_character_present(shell) {
-    refuse("invalid shell path")
+if command_line.control_character_present(shell) {
+    command_line.refuse("invalid shell path")
 }
 let mutable groups: list<string> = []
 match command_line.optional_text(parsed, "groups") {
@@ -54,7 +38,7 @@ match command_line.optional_text(parsed, "groups") {
         groups = split_groups(value)
         for member in groups {
             if not group.name_valid(member) {
-                refuse("invalid group name")
+                command_line.refuse("invalid group name")
             }
         }
     }
