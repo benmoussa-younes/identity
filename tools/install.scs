@@ -45,19 +45,14 @@ function stray_argument(arguments: list<string>) -> string {
     return ""
 }
 
-function prefix_without_value(arguments: list<string>) -> boolean {
-    let mutable index = 0
-    while index < arguments.length() {
-        if arguments[index] == "--prefix" {
-            if index + 1 >= arguments.length() {
-                return true
-            }
-            index = index + 2
-        } else {
-            index = index + 1
+function prefix_count(arguments: list<string>) -> integer {
+    let mutable count = 0
+    for item in arguments {
+        if item == "--prefix" {
+            count = count + 1
         }
     }
-    return false
+    return count
 }
 
 function path_embeddable(text: string) -> boolean {
@@ -72,16 +67,6 @@ function path_embeddable(text: string) -> boolean {
             return false
         }
     }
-}
-
-function prefix_count(arguments: list<string>) -> integer {
-    let mutable count = 0
-    for item in arguments {
-        if item == "--prefix" {
-            count = count + 1
-        }
-    }
-    return count
 }
 
 function clean(text: string) -> string {
@@ -99,11 +84,6 @@ let arguments = process.arguments()
 let unknown = unknown_option(arguments = arguments)
 if unknown != "" {
     io.write_standard_error_line("identity install: unknown option: {clean(unknown)}")
-    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
-    process.exit_with_code(2)
-}
-if prefix_without_value(arguments = arguments) {
-    io.write_standard_error_line("identity install: --prefix needs a directory")
     io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
     process.exit_with_code(2)
 }
@@ -151,7 +131,7 @@ if not filesystem.path_exists(entry) {
 match filesystem.make_directory_tree(prefix) {
     ok(_) => {}
     error(failure) => {
-        io.write_standard_error_line("identity install: {failure.message}")
+        io.write_standard_error_line("identity install: {clean(failure.message)}")
         process.exit_with_code(1)
     }
 }
@@ -162,7 +142,7 @@ let request_target = match json.encode(entry_text) {
         text
     }
     error(failure) => {
-        io.write_standard_error_line("identity install: {failure.message}")
+        io.write_standard_error_line("identity install: {clean(failure.message)}")
         process.exit_with_code(1)
     }
 }
@@ -171,14 +151,14 @@ let target = prefix / "identity"
 match filesystem.write_file_overwrite(launcher, target) {
     ok(_) => {}
     error(failure) => {
-        io.write_standard_error_line("identity install: {failure.message}")
+        io.write_standard_error_line("identity install: {clean(failure.message)}")
         process.exit_with_code(1)
     }
 }
 match filesystem.set_permissions(target, 0o755) {
     ok(_) => {}
     error(failure) => {
-        io.write_standard_error_line("identity install: {failure.message}")
+        io.write_standard_error_line("identity install: {clean(failure.message)}")
         process.exit_with_code(1)
     }
 }

@@ -250,15 +250,20 @@ function main() -> integer {
     }
     let installer = (root_path() / "tools" / "install.scs").to_string()
     let installer_cases = [["--prefix"], ["--prefix", ""], ["--prefix", "-x"], ["--prefix", "a", "--prefix", "b"], ["stray"]]
-    for case_arguments in installer_cases {
+    let installer_expectations = ["needs a directory", "needs a directory", "needs a directory", "may be given once", "unexpected argument"]
+    let mutable installer_index = 0
+    while installer_index < installer_cases.length() {
+        let case_arguments = installer_cases[installer_index]
+        let expectation = installer_expectations[installer_index]
         match process.run(process.request(installer, case_arguments).with_working_directory(isolated).with_environment({"HOME": isolated.to_string()}).with_timeout(60000)) {
             ok(completed) => {
-                failures = failures + check(completed.exit_code == 2, "installer refuses [{case_arguments.join(" ")}]", completed.standard_error.trim_whitespace())
+                failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains(expectation), "installer refuses [{case_arguments.join(" ")}]", completed.standard_error.trim_whitespace())
             }
             error(failure) => {
                 failures = failures + check(false, "installer case run", failure.message)
             }
         }
+        installer_index = installer_index + 1
     }
     let brace_directory = isolated / "y\{0\}"
     match filesystem.make_directory_tree(brace_directory / "tools") {
