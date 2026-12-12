@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
 import "../../modules/group.scs" as group
 
@@ -10,11 +11,7 @@ function refuse(message: string) -> unit {
     process.exit_with_code(2)
 }
 
-let definition = cli.definition(
-    "identity group add USER GROUP [--apply]",
-    command_line.options([]),
-    [cli.positional("user", "text", true, []), cli.positional("group", "text", true, [])]
-)
+let definition = catalogue.group_add_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 let user_name = command_line.required_text(parsed, "user") or exit(2, "identity: group add requires USER GROUP")
 let group_name = command_line.required_text(parsed, "group") or exit(2, "identity: group add requires USER GROUP")

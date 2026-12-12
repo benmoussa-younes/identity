@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
 import "../../modules/user.scs" as user
 
@@ -10,11 +11,7 @@ function refuse(message: string) -> unit {
     process.exit_with_code(2)
 }
 
-let definition = cli.definition(
-    "identity user delete NAME [--apply]",
-    command_line.options([]),
-    [cli.positional("name", "text", true, [])]
-)
+let definition = catalogue.user_delete_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 let name = command_line.required_text(parsed, "name") or exit(2, "identity: user delete requires NAME")
 if not user.name_valid(name) {

@@ -44,6 +44,11 @@ Each command accepts `--help` for its generated synopsis, `--dry-run` to state
 that no change is made, and `--json` for the machine form. `--help` also lists
 the planned `permission` and `policy` commands.
 
+`identity describe` prints the command catalogue as one JSON document — every
+command, its options and its positionals, with the planned ones marked — and
+`identity describe user create` narrows it to one command, so an agent can
+learn the interface without parsing help text.
+
 ## Safety
 
 - The default is a plan; `--apply` is the only path to a change.

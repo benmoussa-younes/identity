@@ -42,8 +42,8 @@ red gate stops.
 
 ## Architecture
 
-- `scripts/bin/identity.scs` is the one entry,
-  `scripts/commands/<domain>/<verb>.scs` one subcommand, `scripts/modules/`
+- `scripts/bin/identity.scs` is the one entry, `scripts/commands/<name>.scs`
+  or `scripts/commands/<domain>/<verb>.scs` one subcommand, `scripts/modules/`
   the shared code.
 - The gate is `tools/scripts/binaries/gate.scs`, with its modules under
   `tools/scripts/modules/`; `tests/` holds the unit and the integration checks.

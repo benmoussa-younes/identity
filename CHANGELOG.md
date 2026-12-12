@@ -14,6 +14,9 @@ Keep a Changelog; the project follows Semantic Versioning.
   refusal is caught in the gate instead of at launch.
 - The gate names its log `gate-<revision>.log` unless `--log` is given, so a
   log can no longer be mistaken for evidence of another commit.
+- `identity describe` prints the command catalogue as one JSON document, with
+  the planned commands marked; `identity describe user create` narrows it to
+  one command.
 - A Debian package: `debian/` installs the `.scs` tree under
   `/usr/lib/identity/`, the entry as an executable `identity` without the `.scs`
   suffix, a symlink in `/usr/bin`, a man page and a DEP-5 copyright; the CI
