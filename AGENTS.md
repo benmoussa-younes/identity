@@ -78,7 +78,8 @@ red gate stops.
 licence check, the Markdown format and the YAML lint, which are shebang
 programs — are CI steps, and the `self ci tool steps` check proves the workflow
 still declares them. They are CI-only: do not build a local toolchain for
-them; write canonical prose and let the workflow judge.
+them; write canonical prose and let the workflow judge. The workflow also
+builds the Debian package under `debian/` and runs `lintian`.
 
 A released changelog section is never edited; a change goes under `Unreleased`.
 
