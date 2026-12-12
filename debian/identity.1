@@ -1,0 +1,174 @@
+.TH IDENTITY 1 "2026-12-12" "identity 0.1.3" "User Commands"
+.SH NAME
+identity \- render explicit user, group, permission and policy plans
+.SH SYNOPSIS
+.B identity \-\-help
+.br
+.B identity version
+[\fB\-\-json\fR | \fB\-\-help\fR]
+.br
+.B identity user create
+.I NAME
+[\fB\-\-groups\fR \fItext\fR]
+[\fB\-\-shell\fR \fIpath\fR]
+[\fB\-\-apply\fR]
+.br
+.B identity user delete
+.I NAME
+[\fB\-\-apply\fR]
+.br
+.B identity group create
+.I NAME
+[\fB\-\-apply\fR]
+.br
+.B identity group add
+.I USER GROUP
+[\fB\-\-apply\fR]
+.br
+.B identity group delete
+.I NAME
+[\fB\-\-apply\fR]
+.SH DESCRIPTION
+.B identity
+renders the exact system command for a change to users, groups, permissions
+and policies, and changes nothing until
+.B \-\-apply
+is given.
+The default is a plan: the command line that would run, printed as an
+argument list.
+The system tools are
+.BR useradd (8),
+.BR userdel (8),
+.BR groupadd (8),
+.BR gpasswd (1)
+and
+.BR groupdel (8).
+.PP
+A name, a shell path and a group name are validated before a plan is
+rendered.
+An invalid value exits with status 2 and no plan is printed.
+No shell is invoked: every command is an argument list, so quoting cannot
+change it.
+.SH COMMANDS
+.TP
+.B version
+Print the version on one line.
+With
+.B \-\-json
+print one object with
+.I program
+and
+.I version
+instead.
+.B \-\-help
+prints the synopsis of the command.
+.TP
+.B user create \fINAME\fR
+Render a
+.B useradd
+plan for a new account.
+.BR \-\-shell
+sets the login shell, an absolute path, default
+.IR /bin/bash .
+.BR \-\-groups
+sets a comma-separated list of groups.
+.TP
+.B user delete \fINAME\fR
+Render a
+.B userdel
+plan.
+.TP
+.B group create \fINAME\fR
+Render a
+.B groupadd
+plan.
+.TP
+.B group add \fIUSER GROUP\fR
+Render a
+.B gpasswd \-a
+plan that adds the user to the group.
+.TP
+.B group delete \fINAME\fR
+Render a
+.B groupdel
+plan.
+.PP
+The \fBpermission set\fR, \fBpolicy plan\fR and \fBpolicy apply\fR commands
+are planned and are not implemented yet;
+.B identity \-\-help
+lists them as planned.
+.SH OPTIONS
+.TP
+.B \-\-apply
+Run the rendered command.
+Without it the command is only printed.
+.TP
+.B \-\-dry\-run
+Print the plan, change nothing and exit 0.
+It wins over
+.BR \-\-apply .
+.TP
+.B \-\-json
+Print one object with
+.I program
+and
+.I arguments
+instead of the plain line.
+With
+.B \-\-apply
+the command runs as usual.
+.TP
+.B \-\-help
+Print the generated synopsis of the command.
+.TP
+.B \-\-
+End option parsing; every later token is positional.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Success.
+.TP
+.B \fIn\fR
+With
+.BR \-\-apply ,
+the exit status of the system command that ran.
+.TP
+.B 2
+Usage error: an unknown command, an invalid name, an invalid path, a repeated
+option or a missing positional argument; also a system command that cannot be
+launched, or a plan that cannot be rendered.
+.SH FILES
+.TP
+.I /usr/lib/identity/bin/identity
+The entry.
+.TP
+.I /usr/lib/identity/commands/
+One file per command.
+.TP
+.I /usr/lib/identity/modules/
+The shared code.
+.SH ENVIRONMENT
+.TP
+.B PATH
+Where the system tools are found.
+Run
+.B identity
+with a trusted
+.BR PATH ,
+especially as root.
+.SH SECURITY
+The system tools are resolved from
+.B PATH
+and run with the privileges of the caller, so a caller-controlled
+.B PATH
+runs a different program.
+See
+.I SECURITY.md
+in the source for the trusted-path rule.
+.SH "SEE ALSO"
+.BR useradd (8),
+.BR userdel (8),
+.BR groupadd (8),
+.BR gpasswd (1),
+.BR groupdel (8),
+.BR scripts (1)

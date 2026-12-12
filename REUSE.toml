@@ -14,3 +14,13 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = "LICENSE"
 SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = ["debian/control", "debian/changelog", "debian/copyright", "debian/identity.install", "debian/identity.links", "debian/identity.manpages", "debian/identity.docs", "debian/identity.lintian-overrides", "debian/not-installed", "debian/source/format"]
+SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "debian/identity.1"
+SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
+SPDX-License-Identifier = "CC-BY-SA-4.0"

@@ -1,0 +1,17 @@
+Source: identity
+Section: misc
+Priority: optional
+Maintainer: Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: identity
+Architecture: all
+Depends: ${misc:Depends}, scripts (>= 0.7.1)
+Description: explicit user, group, permission and policy plans for Linux
+ identity renders the exact system command for users, groups, permissions
+ and policies, and changes nothing until --apply.
+ .
+ The plan is an argument list, never a shell string, and --json gives an
+ agent the same plan as one object.

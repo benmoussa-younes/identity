@@ -1,0 +1,3 @@
+scripts/bin/identity.scs usr/lib/identity/bin/
+scripts/commands usr/lib/identity/
+scripts/modules usr/lib/identity/

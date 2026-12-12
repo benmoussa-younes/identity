@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+%:
+	dh $@
+
+override_dh_install:
+	dh_install
+	mv debian/identity/usr/lib/identity/bin/identity.scs debian/identity/usr/lib/identity/bin/identity
+
+override_dh_fixperms:
+	dh_fixperms
+	find debian/identity/usr/lib/identity -name "*.scs" -exec chmod 0755 {} +
+	chmod 0755 debian/identity/usr/lib/identity/bin/identity

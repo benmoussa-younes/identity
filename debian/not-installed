@@ -1,0 +1,15 @@
+AGENTS.md
+CONTRIBUTING.md
+LICENSE
+LICENSES
+README.md
+REUSE.toml
+SECURITY.md
+STYLE.md
+scripts/AGENTS.md
+tests
+tools
+.github
+.gitignore
+.yamllint
+.mdformat.toml

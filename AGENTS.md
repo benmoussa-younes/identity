@@ -59,6 +59,8 @@ red gate stops.
 - Ask before a new dependency, a gate-contract change, a licence change or a
   public-surface change.
 - A reviewer reads a clone of the repository, never the live tree.
+- `debian/rules` is the one packaging file whose recipe runs `/bin/sh`; the
+  no-shell rule covers the project's programs, not the Debian build.
 - Check the owner's sibling repositories for the house pattern before
   inventing a convention.
 - The code is GPL-3.0-or-later and the documentation CC-BY-SA-4.0;
@@ -78,7 +80,8 @@ red gate stops.
 licence check, the Markdown format and the YAML lint, which are shebang
 programs — are CI steps, and the `self ci tool steps` check proves the workflow
 still declares them. They are CI-only: do not build a local toolchain for
-them; write canonical prose and let the workflow judge.
+them; write canonical prose and let the workflow judge. The workflow also
+builds the Debian package under `debian/` and runs `lintian`.
 
 A released changelog section is never edited; a change goes under `Unreleased`.
 

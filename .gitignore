@@ -10,3 +10,8 @@
 /accept/
 /scripts-0.7.1
 /docs/
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/identity/
+/debian/*.substvars
