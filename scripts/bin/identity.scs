@@ -7,23 +7,31 @@ record CommandTarget {
     consumed: integer
 }
 
-function usage() -> unit {
-    io.write_standard_output_line("identity — users, groups, permissions and policies")
-    io.write_standard_output_line("")
-    io.write_standard_output_line("usage: identity <command> [arguments]")
-    io.write_standard_output_line("")
-    io.write_standard_output_line("  identity --help")
-    io.write_standard_output_line("  identity version")
-    io.write_standard_output_line("  identity describe [DOMAIN] [VERB]")
-    io.write_standard_output_line("")
-    io.write_standard_output_line("  identity user create NAME [--groups <text>] [--shell <path>] [--apply]")
-    io.write_standard_output_line("  identity user delete NAME [--apply]")
-    io.write_standard_output_line("  identity group create NAME [--apply]")
-    io.write_standard_output_line("  identity group add USER GROUP [--apply]")
-    io.write_standard_output_line("  identity group delete NAME [--apply]")
-    io.write_standard_output_line("  identity permission set PATH [--mode MODE] [--owner USER] [--group GROUP] [--apply] (planned)")
-    io.write_standard_output_line("  identity policy plan FILE (planned)")
-    io.write_standard_output_line("  identity policy apply FILE [--apply] (planned)")
+function usage_line(text: string, to_error: boolean) -> unit {
+    if to_error {
+        io.write_standard_error_line(text)
+    } else {
+        io.write_standard_output_line(text)
+    }
+}
+
+function usage(to_error: boolean) -> unit {
+    usage_line("identity — users, groups, permissions and policies", to_error)
+    usage_line("", to_error)
+    usage_line("usage: identity <command> [arguments]", to_error)
+    usage_line("", to_error)
+    usage_line("  identity --help", to_error)
+    usage_line("  identity version", to_error)
+    usage_line("  identity describe [DOMAIN] [VERB]", to_error)
+    usage_line("", to_error)
+    usage_line("  identity user create NAME [--groups <text>] [--shell <path>] [--apply]", to_error)
+    usage_line("  identity user delete NAME [--apply]", to_error)
+    usage_line("  identity group create NAME [--apply]", to_error)
+    usage_line("  identity group add USER GROUP [--apply]", to_error)
+    usage_line("  identity group delete NAME [--apply]", to_error)
+    usage_line("  identity permission set PATH [--mode MODE] [--owner USER] [--group GROUP] [--apply] (planned)", to_error)
+    usage_line("  identity policy plan FILE (planned)", to_error)
+    usage_line("  identity policy apply FILE [--apply] (planned)", to_error)
 }
 
 function version_usage() -> unit {
@@ -114,12 +122,12 @@ function script_bin() -> path {
 let arguments = process.arguments()
 
 if arguments.length() == 0 {
-    usage()
+    usage(false)
     process.exit_with_code(0)
 }
 
 if arguments[0] == "--help" or arguments[0] == "help" {
-    usage()
+    usage(false)
     process.exit_with_code(0)
 }
 
@@ -160,11 +168,18 @@ match command_path(bin = script_bin(), arguments = arguments) {
     ok(target) => {
         if not filesystem.path_exists(target.path) {
             let mutable label = arguments[0]
-            if arguments.length() >= 2 {
+            if arguments.length() >= 2 and command_name_valid(arguments[1]) {
                 label = "{arguments[0]} {arguments[1]}"
             }
-            io.write_standard_error_line("identity: unknown command: {label}")
-            usage()
+            match label.replace_regex("[\\p\{Cc\}]", "?") {
+                ok(clean) => {
+                    io.write_standard_error_line("identity: unknown command: {clean}")
+                }
+                error(_) => {
+                    io.write_standard_error_line("identity: unknown command")
+                }
+            }
+            usage(true)
             process.exit_with_code(2)
         }
         match arguments.slice(target.consumed, arguments.length() - target.consumed) {
@@ -199,7 +214,7 @@ match command_path(bin = script_bin(), arguments = arguments) {
     }
     error(message) => {
         io.write_standard_error_line("identity: {message}")
-        usage()
+        usage(true)
         process.exit_with_code(2)
     }
 }

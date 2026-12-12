@@ -30,6 +30,24 @@ identity user create alice --groups developers --shell /bin/bash
 The last line prints the `useradd` command and changes nothing. Add `--apply`
 to run it; applying needs root.
 
+The installer writes the launcher into the prefix, and the prefix must be on
+`PATH`; `$HOME/.local/bin` often is not. Either add it to `PATH` or call
+`"$HOME/.local/bin/identity"` directly. The launcher embeds the path of this
+checkout, so keep the clone where it is.
+
+## Debian package
+
+The repository carries a `debian/` directory. On a machine with `debhelper`:
+
+```sh
+dpkg-buildpackage -us -uc -b
+```
+
+That builds `identity_<version>_all.deb`, which installs the `.scs` tree under
+`/usr/lib/identity/`, the `identity` command in `/usr/bin` and
+`identity.1` in the man pages. The package depends on `scripts (>= 0.7.1)`,
+which the interpreter project publishes as its own `.deb`.
+
 ## Commands
 
 ```sh
