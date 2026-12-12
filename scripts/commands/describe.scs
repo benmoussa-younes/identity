@@ -11,7 +11,7 @@ let domain = command_line.optional_text(parsed, "domain").value_or("")
 let verb = command_line.optional_text(parsed, "verb").value_or("")
 match catalogue.describe(domain = domain, verb = verb) {
     ok(commands) => {
-        let document = catalogue.DescribeDocument(schema_version = 1, program = "identity", version = "0.1.3", commands = commands)
+        let document = catalogue.DescribeDocument(schema_version = 1, program = "identity", version = catalogue.version(), commands = commands)
         match json.encode(document) {
             ok(text) => {
                 io.write_standard_output_line(text)

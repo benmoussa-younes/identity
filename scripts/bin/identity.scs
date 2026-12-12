@@ -132,7 +132,7 @@ if arguments[0] == "--help" or arguments[0] == "help" {
 }
 
 if arguments[0] == "--version" or arguments[0] == "version" {
-    let version_number = "0.1.3"
+    let version_number = "0.2.0"
     if arguments.length() == 2 and arguments[1] == "--help" {
         version_usage()
         process.exit_with_code(0)

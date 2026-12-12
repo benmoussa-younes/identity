@@ -248,6 +248,24 @@ function c1_character() -> string {
     }
 }
 
+function json_version(text: string) -> string {
+    match json.decode(text.trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    return json_field_text(fields, "version")
+                }
+                error(_) => {
+                    return ""
+                }
+            }
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
 function check_symlinked_entry() -> integer {
     match filesystem.make_temporary_directory("identity-unit") {
         ok(directory) => {
@@ -357,7 +375,10 @@ function main() -> integer {
     let version = run_identity(["version"])
     failures = failures + check(exit_code_of(run_identity(["user", "create", "alice\n"])) == 2, "user name refuses a trailing newline")
     failures = failures + check(exit_code_of(run_identity(["group", "create", "dev\n"])) == 2, "group name refuses a trailing newline")
-    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.3", "version")
+    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.2.0", "version")
+    let described_version = json_version(output_of(run_identity(["describe"])))
+    let reported_version = json_version(output_of(run_identity(["version", "--json"])))
+    failures = failures + check(described_version != "" and described_version == reported_version, "describe reports the version")
     let version_help = run_identity(["version", "--help"])
     failures = failures + check(exit_code_of(version_help) == 0 and output_of(version_help).contains("usage: identity version"), "version help")
     let version_machine = run_identity(["version", "--json"])
@@ -367,7 +388,7 @@ function main() -> integer {
             match value.as_map() {
                 ok(fields) => {
                     failures = failures + check(json_field_text(fields, "program") == "identity", "version json program")
-                    failures = failures + check(json_field_text(fields, "version") == "0.1.3", "version json version")
+                    failures = failures + check(json_field_text(fields, "version") == "0.2.0", "version json version")
                 }
                 error(_) => {
                     failures = failures + check(false, "version json object")
