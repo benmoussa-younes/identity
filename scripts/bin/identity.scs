@@ -34,7 +34,7 @@ function command_name_valid(value: string) -> boolean {
     if value.length() == 0 or value.length() > 32 {
         return false
     }
-    match value.matches("^[a-z][a-z0-9_-]*$") {
+    match value.matches("^[a-z][a-z0-9_-]*\\z") {
         ok(valid) => {
             return valid
         }

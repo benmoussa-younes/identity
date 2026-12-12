@@ -297,6 +297,8 @@ function main() -> integer {
     failures = failures + check(repo.log_name("a70133b") == "gate-a70133b.log", "log name carries the revision")
     failures = failures + check(repo.log_name("") == "gate.log", "log name without a revision")
     let version = run_identity(["version"])
+    failures = failures + check(exit_code_of(run_identity(["user", "create", "alice\n"])) == 2, "user name refuses a trailing newline")
+    failures = failures + check(exit_code_of(run_identity(["group", "create", "dev\n"])) == 2, "group name refuses a trailing newline")
     failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.3", "version")
     let version_help = run_identity(["version", "--help"])
     failures = failures + check(exit_code_of(version_help) == 0 and output_of(version_help).contains("usage: identity version"), "version help")
