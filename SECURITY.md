@@ -9,9 +9,9 @@
 Report a vulnerability privately to **younes.benmoussa@bit-crafts.com**. Do not
 open an issue, a pull request or a discussion with the report.
 
-GitHub Security Advisories is the preferred route where the repository exposes
-it: open the **Security** tab and choose **Report a vulnerability**. This
-private repository does not expose that form, so use email here.
+GitHub Security Advisories is the preferred route: open the **Security** tab
+and choose **Report a vulnerability**. If that form is unavailable, write to
+the address above.
 
 Include the version from `CHANGELOG.md`, the command or file and line, a
 reproduction without a real credential, and the impact you believe it has.
