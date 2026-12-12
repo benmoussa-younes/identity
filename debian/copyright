@@ -8,7 +8,7 @@ License: GPL-3.0-or-later
  On Debian systems, the complete text of the GNU General Public License
  version 3 can be found in /usr/share/common-licenses/GPL-3.
 
-Files: README.md CHANGELOG.md AGENTS.md STYLE.md CONTRIBUTING.md scripts/AGENTS.md debian/identity.1
+Files: README.md CHANGELOG.md AGENTS.md STYLE.md CONTRIBUTING.md SECURITY.md scripts/AGENTS.md debian/identity.1
 Copyright: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 License: CC-BY-SA-4.0
  Attribution-ShareAlike 4.0 International

@@ -39,7 +39,7 @@ public function parse_or_exit(definition: cli_definition, arguments: list<string
             return parsed
         }
         error(failure) => {
-            let detail = failure.message.replace_regex("[\\p\{Cc\}]", "?").value_or("invalid arguments")
+            let detail = failure.message.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?").value_or("invalid arguments")
             io.write_standard_error_line("identity: {detail}")
             process.exit_with_code(2)
         }
@@ -68,8 +68,9 @@ public function optional_path(parsed: cli_arguments, name: string) -> option<pat
     }
 }
 
-public function required_text(parsed: cli_arguments, name: string) -> option<string> {
-    return optional_text(parsed, name)
+public function refuse(message: string) -> unit {
+    io.write_standard_error_line("identity: {message}")
+    process.exit_with_code(2)
 }
 
 function mode_of(parsed: cli_arguments) -> Mode {
@@ -107,6 +108,32 @@ public function run(request: run_request) -> unit {
             process.exit_with_code(2)
         }
     }
+}
+
+public function ensure_trusted(name: string) -> unit {
+    match process.find_program_path(name) {
+        ok(found) => {
+            let resolved = found.to_string()
+            if system.effective_user_id() == 0 and not trusted_location(resolved) {
+                match resolved.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
+                    ok(clean) => {
+                        refuse("{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin: {clean}")
+                    }
+                    error(_) => {
+                        refuse("{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin")
+                    }
+                }
+            }
+        }
+        error(_) => {
+            refuse("{name} is not on PATH")
+        }
+    }
+}
+
+function trusted_location(program_path: string) -> boolean {
+    let directory = program_path.to_path().parent().to_string()
+    return directory == "/usr/sbin" or directory == "/usr/bin" or directory == "/sbin" or directory == "/bin"
 }
 
 public function print_plan(program: string, arguments: list<string>, parsed: cli_arguments) -> unit {

@@ -14,13 +14,21 @@ Keep a Changelog; the project follows Semantic Versioning.
   refusal is caught in the gate instead of at launch.
 - The gate names its log `gate-<revision>.log` unless `--log` is given, so a
   log can no longer be mistaken for evidence of another commit.
+- With `--apply` as root, a system tool that resolves outside `/usr/sbin`,
+  `/usr/bin`, `/sbin` or `/bin` is refused.
+- The installer refuses `--prefix` without a directory, an empty or dash-leading
+  value, a repeated `--prefix`, a stray argument and a checkout path it cannot
+  embed in the launcher; the launcher embeds the entry path through
+  `json.encode`.
+- The shell path is restricted to `/` followed by letters, digits, `.`, `_`,
+  `+`, `/` and `-`; a `;`, a space, a `:` or a control character is refused.
 - `identity describe` prints the command catalogue as one JSON document, with
   the planned commands marked; `identity describe user create` narrows it to
   one command.
 - A Debian package: `debian/` installs the `.scs` tree under
-  `/usr/lib/identity/`, the entry as an executable `identity` without the `.scs`
-  suffix, a symlink in `/usr/bin`, a man page and a DEP-5 copyright; the CI
-  builds it and runs `lintian`.
+  `/usr/lib/identity/` (without `modules/interpreter.scs`), the entry as an
+  executable `identity` without the `.scs` suffix, a symlink in `/usr/bin`, a
+  man page and a DEP-5 copyright; the CI builds it and runs `lintian`.
 - `CONTRIBUTING.md` states the maintainer workflow and that external
   contributions are not accepted.
 
@@ -34,15 +42,22 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - The project runs on `scripts` 0.7.1. The runtime refuses a shebang process
   target, so `reuse`, `mdformat` and `yamllint` are CI steps and the gate runs
-  `tree`, `secrets`, `format`, `lint`, `tests`, `shellcheck` and `self`; the
-  pre-commit hook keeps the `.scs` checks only; the `self ci tool steps` check
-  fails when the workflow drops one of the three.
+  `tree`, `secrets`, `format`, `lint`, `tests`, `launchers`, `shellcheck` and
+  `self`; the pre-commit hook keeps the `.scs` checks only; the
+  `self ci tool steps` check fails when the workflow drops one of the three.
 
 - `SCRIPTS-LINT-0004` is retired: every `.scs` file, the five launchers
   included, is checked with `--deny-warnings`.
 
 - The `docs/` directory is removed and ignored; its records stay in the git
   history and the user documentation moves to the website.
+
+### Fixed
+
+- A name with a trailing newline is refused: the pattern is anchored with `\z`,
+  so validation holds for every name-based command.
+- A usage error prints the synopsis to standard error and the unknown-command
+  label is filtered of control and format characters.
 
 ## [0.1.3](https://github.com/benmoussa-younes/identity/compare/0.1.2...0.1.3) - 2026-12-09
 

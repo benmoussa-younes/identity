@@ -6,21 +6,16 @@ import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
 import "../../modules/group.scs" as group
 
-function refuse(message: string) -> unit {
-    io.write_standard_error_line("identity: {message}")
-    process.exit_with_code(2)
-}
-
 let definition = catalogue.group_create_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let name = command_line.required_text(parsed, "name") or exit(2, "identity: group create requires NAME")
+let name = command_line.optional_text(parsed, "name") or exit(2, "identity: group create requires NAME")
 if not group.name_valid(name) {
-    refuse("invalid group name")
+    command_line.refuse("invalid group name")
 }
 
 let creation_arguments = group.creation_arguments(name)
-let request = process.request("groupadd", creation_arguments)
 if command_line.apply_requested(parsed) {
-    command_line.run(request)
+    command_line.ensure_trusted("groupadd")
+    command_line.run(process.request("groupadd", creation_arguments))
 }
 command_line.print_plan("groupadd", creation_arguments, parsed)

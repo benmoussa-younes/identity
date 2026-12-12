@@ -1,8 +1,12 @@
-.TH IDENTITY 1 "2026-12-12" "identity 0.1.3" "User Commands"
+.TH IDENTITY 1 "2026-12-12" "identity 0.2.0" "User Commands"
 .SH NAME
 identity \- render explicit user, group, permission and policy plans
 .SH SYNOPSIS
 .B identity \-\-help
+.br
+.B identity help
+.br
+.B identity \-\-version
 .br
 .B identity version
 [\fB\-\-json\fR | \fB\-\-help\fR]
@@ -72,7 +76,8 @@ Render a
 .B useradd
 plan for a new account.
 .BR \-\-shell
-sets the login shell, an absolute path, default
+sets the login shell, an absolute path of letters, digits, dot, underscore,
+plus, slash and hyphen, default
 .IR /bin/bash .
 .BR \-\-groups
 sets a comma-separated list of groups.
@@ -120,7 +125,7 @@ and
 instead of the plain line.
 With
 .B \-\-apply
-the command runs as usual.
+the command runs as usual and the plan is not printed.
 .TP
 .B \-\-help
 Print the generated synopsis of the command.
@@ -166,6 +171,15 @@ The system tools are resolved from
 and run with the privileges of the caller, so a caller-controlled
 .B PATH
 runs a different program.
+With
+.B \-\-apply
+as root, a tool that resolves outside
+.IR /usr/sbin ,
+.IR /usr/bin ,
+.I /sbin
+or
+.I /bin
+is refused.
 See
 .I SECURITY.md
 in the source for the trusted-path rule.

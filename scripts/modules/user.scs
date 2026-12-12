@@ -6,7 +6,18 @@ public function name_valid(name: string) -> boolean {
     if name.length() > 32 {
         return false
     }
-    match name.matches("^[a-z_][a-z0-9_-]*$") {
+    match name.matches("^[a-z_][a-z0-9_-]*\\z") {
+        ok(valid) => {
+            return valid
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function shell_valid(shell: string) -> boolean {
+    match shell.matches("^/[A-Za-z0-9._+/-]+\\z") {
         ok(valid) => {
             return valid
         }

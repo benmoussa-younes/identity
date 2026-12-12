@@ -145,6 +145,7 @@ function main() -> integer {
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply.log")
     failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply-json.log")
     failures = failures + check_dry_run(name = "user create default", arguments = ["user", "create", "alice"], plan = "useradd", fake = fake, log = fake / "user-create-default.log")
+    failures = failures + check_dry_run(name = "user create apply dry-run", arguments = ["user", "create", "alice", "--apply", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-apply-dry-run.log")
     failures = failures + check_dry_run(name = "user create dry-run", arguments = ["user", "create", "alice", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-dry-run.log")
     failures = failures + check_exit_code(name = "user create exit code", arguments = ["user", "create", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-create-exit.log")
 
@@ -193,6 +194,102 @@ function main() -> integer {
             failures = failures + check(false, "install launcher", failure.message)
         }
     }
+
+    let empty_handle = match filesystem.create_temporary_directory("identity-empty-path") {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL empty path directory: {failure.message}")
+            fake_handle.release().ignore_error()
+            return 1
+        }
+    }
+    let empty_path = match empty_handle.path() {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL empty path: {failure.message}")
+            empty_handle.release().ignore_error()
+            fake_handle.release().ignore_error()
+            return 1
+        }
+    }
+    let missing = process.run(process.request("./scripts/bin/identity.scs", ["user", "create", "alice", "--apply"]).with_working_directory(root_path()).with_environment({"PATH": empty_path.to_string()}).with_timeout(120000))
+    match missing {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("not on PATH"), "apply refuses a missing tool", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "apply refuses a missing tool run", failure.message)
+        }
+    }
+    empty_handle.release().ignore_error()
+
+    let isolated_handle = match filesystem.create_temporary_directory("identity-install") {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL isolated directory: {failure.message}")
+            fake_handle.release().ignore_error()
+            return 1
+        }
+    }
+    let isolated = match isolated_handle.path() {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL isolated path: {failure.message}")
+            isolated_handle.release().ignore_error()
+            fake_handle.release().ignore_error()
+            return 1
+        }
+    }
+    let installer = (root_path() / "tools" / "install.scs").to_string()
+    let installer_cases = [["--prefix"], ["--prefix", ""], ["--prefix", "-x"], ["--prefix", "a", "--prefix", "b"], ["stray"]]
+    let installer_expectations = ["needs a directory", "needs a directory", "needs a directory", "may be given once", "unexpected argument"]
+    let mutable installer_index = 0
+    while installer_index < installer_cases.length() {
+        let case_arguments = installer_cases[installer_index]
+        let expectation = installer_expectations[installer_index]
+        match process.run(process.request(installer, case_arguments).with_working_directory(isolated).with_environment({"HOME": isolated.to_string()}).with_timeout(60000)) {
+            ok(completed) => {
+                failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains(expectation), "installer refuses [{case_arguments.join(" ")}]", completed.standard_error.trim_whitespace())
+            }
+            error(failure) => {
+                failures = failures + check(false, "installer case run", failure.message)
+            }
+        }
+        installer_index = installer_index + 1
+    }
+    let brace_directory = isolated / "y\{0\}"
+    match filesystem.make_directory_tree(brace_directory / "tools") {
+        ok(_) => {
+            match filesystem.copy_file(source_path = root_path() / "tools" / "install.scs", destination_path = brace_directory / "tools" / "install.scs") {
+                ok(_) => {
+                    filesystem.set_permissions(brace_directory / "tools" / "install.scs", 0o755).ignore_error()
+                    match process.run(process.request((brace_directory / "tools" / "install.scs").to_string(), ["--prefix", (isolated / "p").to_string()]).with_working_directory(isolated).with_timeout(60000)) {
+                        ok(completed) => {
+                            failures = failures + check(completed.exit_code == 1 and completed.standard_error.contains("cannot go in the launcher"), "installer refuses a brace path", completed.standard_error.trim_whitespace())
+                        }
+                        error(failure) => {
+                            failures = failures + check(false, "installer brace run", failure.message)
+                        }
+                    }
+                }
+                error(failure) => {
+                    failures = failures + check(false, "installer copy", failure.message)
+                }
+            }
+        }
+        error(failure) => {
+            failures = failures + check(false, "installer brace directory", failure.message)
+        }
+    }
+    isolated_handle.release().ignore_error()
 
     fake_handle.release().ignore_error()
 

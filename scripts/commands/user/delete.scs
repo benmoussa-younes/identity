@@ -6,21 +6,16 @@ import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
 import "../../modules/user.scs" as user
 
-function refuse(message: string) -> unit {
-    io.write_standard_error_line("identity: {message}")
-    process.exit_with_code(2)
-}
-
 let definition = catalogue.user_delete_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let name = command_line.required_text(parsed, "name") or exit(2, "identity: user delete requires NAME")
+let name = command_line.optional_text(parsed, "name") or exit(2, "identity: user delete requires NAME")
 if not user.name_valid(name) {
-    refuse("invalid user name")
+    command_line.refuse("invalid user name")
 }
 
 let deletion_arguments = user.deletion_arguments(name)
-let request = process.request("userdel", deletion_arguments)
 if command_line.apply_requested(parsed) {
-    command_line.run(request)
+    command_line.ensure_trusted("userdel")
+    command_line.run(process.request("userdel", deletion_arguments))
 }
 command_line.print_plan("userdel", deletion_arguments, parsed)

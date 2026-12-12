@@ -31,14 +31,84 @@ function unknown_option(arguments: list<string>) -> string {
     return ""
 }
 
+function stray_argument(arguments: list<string>) -> string {
+    let mutable index = 0
+    while index < arguments.length() {
+        if arguments[index] == "--prefix" {
+            index = index + 2
+        } else if arguments[index].starts_with("--") {
+            index = index + 1
+        } else {
+            return arguments[index]
+        }
+    }
+    return ""
+}
+
+function prefix_count(arguments: list<string>) -> integer {
+    let mutable count = 0
+    for item in arguments {
+        if item == "--prefix" {
+            count = count + 1
+        }
+    }
+    return count
+}
+
+function path_embeddable(text: string) -> boolean {
+    if text.contains("\{") or text.contains("\}") or text.contains("\"") or text.contains("\\") {
+        return false
+    }
+    match text.matches("[\\p\{Cc\}\\p\{Cf\}]") {
+        ok(found) => {
+            return not found
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function clean(text: string) -> string {
+    match text.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
+        ok(clean_text) => {
+            return clean_text
+        }
+        error(_) => {
+            return "?"
+        }
+    }
+}
+
 let arguments = process.arguments()
 let unknown = unknown_option(arguments = arguments)
 if unknown != "" {
-    io.write_standard_error_line("identity install: unknown option: {unknown}")
+    io.write_standard_error_line("identity install: unknown option: {clean(unknown)}")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
+let stray = stray_argument(arguments = arguments)
+if stray != "" {
+    io.write_standard_error_line("identity install: unexpected argument: {clean(stray)}")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
+if prefix_count(arguments = arguments) > 1 {
+    io.write_standard_error_line("identity install: --prefix may be given once")
     io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
     process.exit_with_code(2)
 }
 let mutable prefix_text = option_value(arguments = arguments, name = "--prefix")
+if arguments.contains("--prefix") and prefix_text.trim_whitespace() == "" {
+    io.write_standard_error_line("identity install: --prefix needs a directory")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
+if prefix_text.starts_with("-") {
+    io.write_standard_error_line("identity install: --prefix needs a directory")
+    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
+    process.exit_with_code(2)
+}
 if prefix_text == "" {
     let home = environment.get_variable("HOME").value_or("")
     if home == "" {
@@ -49,33 +119,47 @@ if prefix_text == "" {
 }
 let prefix = prefix_text.to_path()
 let entry = root_path() / "scripts" / "bin" / "identity.scs"
+let entry_text = entry.to_string()
+if not path_embeddable(entry_text) {
+    io.write_standard_error_line("identity install: the checkout path holds a character that cannot go in the launcher")
+    process.exit_with_code(1)
+}
 if not filesystem.path_exists(entry) {
-    io.write_standard_error_line("identity install: the entry is missing: {entry}")
+    io.write_standard_error_line("identity install: the entry is missing: {entry_text}")
     process.exit_with_code(1)
 }
 match filesystem.make_directory_tree(prefix) {
     ok(_) => {}
     error(failure) => {
-        io.write_standard_error_line("identity install: {failure.message}")
+        io.write_standard_error_line("identity install: {clean(failure.message)}")
         process.exit_with_code(1)
     }
 }
 let copyright_line = "# SPDX-FileCopyright" + "Text: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
 let licence_line = "# SPDX-License" + "-Identifier: GPL-3.0-or-later"
-let launcher = "#!/usr/bin/env -S scripts run --no-warnings\n{copyright_line}\n{licence_line}\n\nmatch process.run_inherit(process.request(\"{entry}\", process.arguments())) \{\n    ok(exit_code) => \{\n        process.exit_with_code(exit_code)\n    \}\n    error(failure) => \{\n        io.write_standard_error_line(\"identity: \{failure.message\}\")\n        process.exit_with_code(1)\n    \}\n\}\n"
+let request_target = match json.encode(entry_text) {
+    ok(text) => {
+        text
+    }
+    error(failure) => {
+        io.write_standard_error_line("identity install: {clean(failure.message)}")
+        process.exit_with_code(1)
+    }
+}
+let launcher = "#!/usr/bin/env -S scripts run --no-warnings\n{copyright_line}\n{licence_line}\n\nmatch process.run_inherit(process.request({request_target}, process.arguments())) \{\n    ok(exit_code) => \{\n        process.exit_with_code(exit_code)\n    \}\n    error(failure) => \{\n        io.write_standard_error_line(\"identity: \{failure.message\}\")\n        process.exit_with_code(1)\n    \}\n\}\n"
 let target = prefix / "identity"
 match filesystem.write_file_overwrite(launcher, target) {
     ok(_) => {}
     error(failure) => {
-        io.write_standard_error_line("identity install: {failure.message}")
+        io.write_standard_error_line("identity install: {clean(failure.message)}")
         process.exit_with_code(1)
     }
 }
 match filesystem.set_permissions(target, 0o755) {
     ok(_) => {}
     error(failure) => {
-        io.write_standard_error_line("identity install: {failure.message}")
+        io.write_standard_error_line("identity install: {clean(failure.message)}")
         process.exit_with_code(1)
     }
 }
-io.write_standard_output_line("INSTALLED {target}")
+io.write_standard_output_line("INSTALLED {clean(target.to_string())}")

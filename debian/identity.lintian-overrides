@@ -8,5 +8,4 @@ identity: unusual-interpreter /usr/bin/scripts [usr/lib/identity/commands/descri
 identity: unusual-interpreter /usr/bin/scripts [usr/lib/identity/modules/catalogue.scs]
 identity: unusual-interpreter /usr/bin/scripts [usr/lib/identity/modules/cli.scs]
 identity: unusual-interpreter /usr/bin/scripts [usr/lib/identity/modules/group.scs]
-identity: unusual-interpreter /usr/bin/scripts [usr/lib/identity/modules/interpreter.scs]
 identity: unusual-interpreter /usr/bin/scripts [usr/lib/identity/modules/user.scs]

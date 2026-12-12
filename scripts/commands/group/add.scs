@@ -4,27 +4,23 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/user.scs" as user
 import "../../modules/group.scs" as group
-
-function refuse(message: string) -> unit {
-    io.write_standard_error_line("identity: {message}")
-    process.exit_with_code(2)
-}
 
 let definition = catalogue.group_add_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let user_name = command_line.required_text(parsed, "user") or exit(2, "identity: group add requires USER GROUP")
-let group_name = command_line.required_text(parsed, "group") or exit(2, "identity: group add requires USER GROUP")
-if not group.name_valid(user_name) {
-    refuse("invalid user name")
+let user_name = command_line.optional_text(parsed, "user") or exit(2, "identity: group add requires USER GROUP")
+let group_name = command_line.optional_text(parsed, "group") or exit(2, "identity: group add requires USER GROUP")
+if not user.name_valid(user_name) {
+    command_line.refuse("invalid user name")
 }
 if not group.name_valid(group_name) {
-    refuse("invalid group name")
+    command_line.refuse("invalid group name")
 }
 
 let addition_arguments = group.addition_arguments(user_name = user_name, group_name = group_name)
-let request = process.request("gpasswd", addition_arguments)
 if command_line.apply_requested(parsed) {
-    command_line.run(request)
+    command_line.ensure_trusted("gpasswd")
+    command_line.run(process.request("gpasswd", addition_arguments))
 }
 command_line.print_plan("gpasswd", addition_arguments, parsed)
