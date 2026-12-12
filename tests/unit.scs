@@ -249,25 +249,82 @@ function c1_character() -> string {
 }
 
 function check_symlinked_entry() -> integer {
-    let link = "/tmp/identity-unit-entry-link".to_path()
-    filesystem.remove_file(link).ignore_error()
-    match filesystem.make_symbolic_link(target_path = root_path() / "scripts" / "bin" / "identity.scs", link_path = link) {
-        ok(_) => {
-            let request = process.request("/tmp/identity-unit-entry-link", ["version"]).with_working_directory(root_path()).with_timeout(120000)
+    match filesystem.make_temporary_directory("identity-unit") {
+        ok(directory) => {
+            let link = directory / "identity"
             let mutable result = 0
-            match process.run(request) {
-                ok(completed) => {
-                    result = check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "identity 0.1.3", "symlinked entry version [exit={completed.exit_code}] [err={completed.standard_error.trim_whitespace()}]")
+            match filesystem.make_symbolic_link(target_path = root_path() / "scripts" / "bin" / "identity.scs", link_path = link) {
+                ok(_) => {
+                    let request = process.request(link.to_string(), ["user", "create", "alice"]).with_working_directory(root_path()).with_timeout(120000)
+                    match process.run(request) {
+                        ok(completed) => {
+                            result = check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "symlinked entry dispatch [exit={completed.exit_code}] [err={completed.standard_error.trim_whitespace()}]")
+                        }
+                        error(failure) => {
+                            result = check(false, "symlinked entry launch: {failure.message}")
+                        }
+                    }
                 }
                 error(failure) => {
-                    result = check(false, "symlinked entry launch: {failure.message}")
+                    result = check(false, "symlink create: {failure.message}")
                 }
             }
-            filesystem.remove_file(link).ignore_error()
+            filesystem.remove_directory_tree(directory).ignore_error()
             return result
         }
         error(failure) => {
-            return check(false, "symlink create: {failure.message}")
+            return check(false, "temporary directory: {failure.message}")
+        }
+    }
+}
+
+function check_escaping_command() -> integer {
+    match filesystem.make_temporary_directory("identity-escape") {
+        ok(directory) => {
+            let mutable result = 0
+            match filesystem.make_directory_tree(directory / "bin") {
+                ok(_) => {
+                    match filesystem.make_directory_tree(directory / "commands") {
+                        ok(_) => {
+                            match filesystem.copy_file(source_path = root_path() / "scripts" / "bin" / "identity.scs", destination_path = directory / "bin" / "identity.scs") {
+                                ok(_) => {
+                                    filesystem.set_permissions(directory / "bin" / "identity.scs", 0o755).ignore_error()
+                                    match filesystem.make_symbolic_link(target_path = "/etc/passwd".to_path(), link_path = directory / "commands" / "evil.scs") {
+                                        ok(_) => {
+                                            let request = process.request((directory / "bin" / "identity.scs").to_string(), ["evil"]).with_timeout(120000)
+                                            match process.run(request) {
+                                                ok(completed) => {
+                                                    result = check(completed.exit_code == 2, "escaping command symlink refused [exit={completed.exit_code}]")
+                                                }
+                                                error(failure) => {
+                                                    result = check(false, "escaping command launch: {failure.message}")
+                                                }
+                                            }
+                                        }
+                                        error(failure) => {
+                                            result = check(false, "escaping symlink: {failure.message}")
+                                        }
+                                    }
+                                }
+                                error(failure) => {
+                                    result = check(false, "entry copy: {failure.message}")
+                                }
+                            }
+                        }
+                        error(failure) => {
+                            result = check(false, "commands directory: {failure.message}")
+                        }
+                    }
+                }
+                error(failure) => {
+                    result = check(false, "bin directory: {failure.message}")
+                }
+            }
+            filesystem.remove_directory_tree(directory).ignore_error()
+            return result
+        }
+        error(failure) => {
+            return check(false, "temporary directory: {failure.message}")
         }
     }
 }
@@ -278,6 +335,7 @@ function main() -> integer {
     failures = failures + check(exit_code_of(run_identity(["../modules", "cli"])) == 2, "traversal domain slash rejected")
     failures = failures + check(exit_code_of(run_identity(["user", "../../modules/cli"])) == 2, "traversal verb rejected")
     failures = failures + check(check_symlinked_entry() == 0, "symlinked entry")
+    failures = failures + check(check_escaping_command() == 0, "escaping command symlink")
     failures = failures + check(effects_programs("scripts/commands/user/create.scs").join(",") == "useradd", "effects user create")
     failures = failures + check(effects_programs("scripts/commands/user/delete.scs").join(",") == "userdel", "effects user delete")
     failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "groupadd", "effects group create")
