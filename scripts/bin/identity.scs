@@ -10,7 +10,7 @@ function usage() -> unit {
     io.write_standard_output_line("  identity --help")
     io.write_standard_output_line("  identity version")
     io.write_standard_output_line("")
-    io.write_standard_output_line("  identity user create NAME [--groups LIST] [--shell PATH] [--apply]")
+    io.write_standard_output_line("  identity user create NAME [--groups <text>] [--shell <path>] [--apply]")
     io.write_standard_output_line("  identity user delete NAME [--apply]")
     io.write_standard_output_line("  identity group create NAME [--apply]")
     io.write_standard_output_line("  identity group add USER GROUP [--apply]")

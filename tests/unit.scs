@@ -316,7 +316,10 @@ function main() -> integer {
             failures = failures + check(false, "version json decode")
         }
     }
+    let create_synopsis = run_identity(["user", "create", "--help"])
+    failures = failures + check(output_of(create_synopsis).contains("--groups <text>") and output_of(create_synopsis).contains("--shell <path>"), "user create help names the option types")
     let help = run_identity(["--help"])
+    failures = failures + check(output_of(help).contains("identity user create NAME [--groups <text>] [--shell <path>] [--apply]"), "entry synopsis mirrors the option types")
     failures = failures + check(exit_code_of(help) == 0 and output_of(help).contains("usage: identity"), "help")
     failures = failures + check(output_of(help).contains("identity user delete"), "help lists user delete")
     failures = failures + check(output_of(help).contains("identity group add"), "help lists group add")
