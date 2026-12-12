@@ -37,6 +37,6 @@ in `PATH` leaves that window, so `secure_path` remains the mitigation.
 
 ## Command dispatch
 
-The entry accepts only `^[a-z][a-z0-9_-]*$` command names, normalizes the
+The entry accepts only `^[a-z][a-z0-9_-]*\z` command names, normalizes the
 command path and requires its real path under `scripts/commands/`. A `..` or
 `/` in the domain or verb is refused before any file is read.

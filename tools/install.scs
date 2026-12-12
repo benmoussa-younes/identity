@@ -84,10 +84,21 @@ function prefix_count(arguments: list<string>) -> integer {
     return count
 }
 
+function clean(text: string) -> string {
+    match text.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
+        ok(clean_text) => {
+            return clean_text
+        }
+        error(_) => {
+            return "?"
+        }
+    }
+}
+
 let arguments = process.arguments()
 let unknown = unknown_option(arguments = arguments)
 if unknown != "" {
-    io.write_standard_error_line("identity install: unknown option: {unknown}")
+    io.write_standard_error_line("identity install: unknown option: {clean(unknown)}")
     io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
     process.exit_with_code(2)
 }
@@ -98,7 +109,7 @@ if prefix_without_value(arguments = arguments) {
 }
 let stray = stray_argument(arguments = arguments)
 if stray != "" {
-    io.write_standard_error_line("identity install: unexpected argument: {stray}")
+    io.write_standard_error_line("identity install: unexpected argument: {clean(stray)}")
     io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
     process.exit_with_code(2)
 }
@@ -108,11 +119,6 @@ if prefix_count(arguments = arguments) > 1 {
     process.exit_with_code(2)
 }
 let mutable prefix_text = option_value(arguments = arguments, name = "--prefix")
-if prefix_text == "--prefix" {
-    io.write_standard_error_line("identity install: --prefix needs a directory")
-    io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
-    process.exit_with_code(2)
-}
 if arguments.contains("--prefix") and prefix_text.trim_whitespace() == "" {
     io.write_standard_error_line("identity install: --prefix needs a directory")
     io.write_standard_error_line("usage: tools/install.scs [--prefix DIR]")
@@ -176,4 +182,4 @@ match filesystem.set_permissions(target, 0o755) {
         process.exit_with_code(1)
     }
 }
-io.write_standard_output_line("INSTALLED {target}")
+io.write_standard_output_line("INSTALLED {clean(target.to_string())}")

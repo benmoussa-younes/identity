@@ -24,7 +24,14 @@ match catalogue.describe(domain = domain, verb = verb) {
         }
     }
     error(message) => {
-        io.write_standard_error_line("identity: {message}")
+        match message.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
+            ok(clean) => {
+                io.write_standard_error_line("identity: {clean}")
+            }
+            error(_) => {
+                io.write_standard_error_line("identity: invalid request")
+            }
+        }
         process.exit_with_code(2)
     }
 }

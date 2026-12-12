@@ -73,17 +73,6 @@ public function refuse(message: string) -> unit {
     process.exit_with_code(2)
 }
 
-public function control_character_present(value: string) -> boolean {
-    match value.matches("[\\p\{Cc\}\\p\{Cf\}]") {
-        ok(found) => {
-            return found
-        }
-        error(_) => {
-            return true
-        }
-    }
-}
-
 function mode_of(parsed: cli_arguments) -> Mode {
     if parsed.has("apply") and not parsed.has("dry-run") {
         return Mode.apply

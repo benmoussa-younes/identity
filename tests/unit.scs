@@ -415,6 +415,23 @@ function main() -> integer {
     failures = failures + check(exit_code_of(run_identity(["describe", "nope"])) == 2, "describe refuses an unknown domain")
     failures = failures + check(exit_code_of(run_identity(["user", "nope"])) == 2, "unknown verb refused")
     failures = failures + check(exit_code_of(run_identity(["permission", "set", "/tmp/x"])) == 2, "planned permission command")
+    let format_character = match json.decode("\"\\u202e\"") {
+        ok(value) => {
+            match value.as_string() {
+                ok(text) => {
+                    text
+                }
+                error(_) => {
+                    ""
+                }
+            }
+        }
+        error(_) => {
+            ""
+        }
+    }
+    let cf = run_identity(["describe", "nope" + format_character])
+    failures = failures + check(format_character != "" and exit_code_of(cf) == 2 and error_of(cf).contains("nope?") and not error_of(cf).contains(format_character), "describe filters a format character")
     let unknown = run_identity(["nope"])
     failures = failures + check(exit_code_of(unknown) == 2 and output_of(unknown) == "" and error_of(unknown).contains("usage:"), "unknown command")
     let planned = run_identity(["user", "create"])

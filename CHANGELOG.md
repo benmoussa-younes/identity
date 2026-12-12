@@ -18,9 +18,10 @@ Keep a Changelog; the project follows Semantic Versioning.
   `/usr/bin`, `/sbin` or `/bin` is refused.
 - The Debian package no longer ships `modules/interpreter.scs`, which only the
   tools and the hook import.
-- The installer refuses `--prefix` without a directory, a stray argument and a
-  checkout path it cannot embed in the launcher; the launcher embeds the entry
-  path through `json.encode`.
+- The installer refuses `--prefix` without a directory, an empty or dash-leading
+  value, a repeated `--prefix`, a stray argument and a checkout path it cannot
+  embed in the launcher; the launcher embeds the entry path through
+  `json.encode`.
 - The shell path is restricted to `/` followed by letters, digits, `.`, `_`,
   `+`, `/` and `-`; a `;`, a space, a `:` or a control character is refused.
 - `identity describe` prints the command catalogue as one JSON document, with
@@ -44,7 +45,8 @@ Keep a Changelog; the project follows Semantic Versioning.
 - The project runs on `scripts` 0.7.1. The runtime refuses a shebang process
   target, so `reuse`, `mdformat` and `yamllint` are CI steps and the gate runs
   `tree`, `secrets`, `format`, `lint`, `tests`, `launchers`, `shellcheck` and
-  `self`; the pre-commit hook keeps the `.scs` checks only; the `self ci tool steps` check fails when the workflow drops one of the three.
+  `self`; the pre-commit hook keeps the `.scs` checks only; the
+  `self ci tool steps` check fails when the workflow drops one of the three.
 
 - `SCRIPTS-LINT-0004` is retired: every `.scs` file, the five launchers
   included, is checked with `--deny-warnings`.
@@ -57,7 +59,7 @@ Keep a Changelog; the project follows Semantic Versioning.
 - A name with a trailing newline is refused: the pattern is anchored with `\z`,
   so validation holds for every name-based command.
 - A usage error prints the synopsis to standard error and the unknown-command
-  label is filtered of control characters.
+  label is filtered of control and format characters.
 
 ## [0.1.3](https://github.com/benmoussa-younes/identity/compare/0.1.2...0.1.3) - 2026-12-09
 
