@@ -33,7 +33,7 @@ function split_groups(text: string) -> list<string> {
 }
 
 let definition = cli.definition(
-    "identity user create NAME [--groups LIST] [--shell PATH] [--apply]",
+    "identity user create NAME [--groups <text>] [--shell <path>] [--apply]",
     command_line.options([cli.option("shell", "path", false, []), cli.option("groups", "text", false, [])]),
     [cli.positional("name", "text", true, [])]
 )

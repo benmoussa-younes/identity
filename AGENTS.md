@@ -58,6 +58,9 @@ red gate stops.
 - A secret never enters the repository, an argument list, a prompt or a log.
 - Ask before a new dependency, a gate-contract change, a licence change or a
   public-surface change.
+- A reviewer reads a clone of the repository, never the live tree.
+- Check the owner's sibling repositories for the house pattern before
+  inventing a convention.
 - The code is GPL-3.0-or-later and the documentation CC-BY-SA-4.0;
   `REUSE.toml` maps each path, so a new file carries its SPDX header and its
   entry.
@@ -71,10 +74,11 @@ red gate stops.
 ## Gate
 
 `Gate profile: scripts`. The gate runs `tree`, `secrets`, `format`, `lint`,
-`tests`, `shellcheck` and `self`. The three checks it cannot launch — the
+`tests`, `launchers`, `shellcheck` and `self`. The three checks it cannot launch — the
 licence check, the Markdown format and the YAML lint, which are shebang
 programs — are CI steps, and the `self ci tool steps` check proves the workflow
-still declares them.
+still declares them. They are CI-only: do not build a local toolchain for
+them; write canonical prose and let the workflow judge.
 
 A released changelog section is never edited; a change goes under `Unreleased`.
 

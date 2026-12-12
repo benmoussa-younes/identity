@@ -5,6 +5,8 @@
 import "../tools/scripts/modules/language.scs" as language
 import "../tools/scripts/modules/contract.scs" as contract
 import "../tools/scripts/modules/gate-self.scs" as gate_self
+import "../tools/scripts/modules/gate-launchers.scs" as gate_launchers
+import "../tools/scripts/modules/repo.scs" as repo
 
 function root_path() -> path {
     return process.script_path().parent().parent()
@@ -286,6 +288,14 @@ function main() -> integer {
     failures = failures + check(not contract.mandatory().contains("reuse") and not contract.mandatory().contains("mdformat") and not contract.mandatory().contains("yamllint"), "external tools leave the gate")
     failures = failures + check(gate_self.declares_tool_steps(root_path()), "ci declares the tool steps")
     failures = failures + check(run_hook() == 0, "pre-commit hook passes")
+    failures = failures + check(gate_launchers.offending_line("let request = process.request(\"reuse\", [\"lint\"])") == "reuse", "launcher check finds a shebang tool")
+    failures = failures + check(gate_launchers.offending_line("let request = process.request(\"/usr/bin/yamllint\", [])") == "yamllint", "launcher check finds a pathed tool")
+    failures = failures + check(gate_launchers.offending_line("let request = process.request( \"reuse\", [])") == "reuse", "launcher check tolerates a space")
+    failures = failures + check(gate_launchers.offending_line("let a = process.request(\"git\", []); let b = process.request(\"sh\", [])") == "sh", "launcher check reads every call on a line")
+    failures = failures + check(gate_launchers.offending_line("let request = process.request(\"git\", [])") == "", "launcher check accepts a binary")
+    failures = failures + check(gate_launchers.offending_line("let request = process.request(program, [])") == "", "launcher check ignores a computed program")
+    failures = failures + check(repo.log_name("a70133b") == "gate-a70133b.log", "log name carries the revision")
+    failures = failures + check(repo.log_name("") == "gate.log", "log name without a revision")
     let version = run_identity(["version"])
     failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.3", "version")
     let version_help = run_identity(["version", "--help"])
@@ -308,7 +318,10 @@ function main() -> integer {
             failures = failures + check(false, "version json decode")
         }
     }
+    let create_synopsis = run_identity(["user", "create", "--help"])
+    failures = failures + check(output_of(create_synopsis).contains("--groups <text>") and output_of(create_synopsis).contains("--shell <path>"), "user create help names the option types")
     let help = run_identity(["--help"])
+    failures = failures + check(output_of(help).contains("identity user create NAME [--groups <text>] [--shell <path>] [--apply]"), "entry synopsis mirrors the option types")
     failures = failures + check(exit_code_of(help) == 0 and output_of(help).contains("usage: identity"), "help")
     failures = failures + check(output_of(help).contains("identity user delete"), "help lists user delete")
     failures = failures + check(output_of(help).contains("identity group add"), "help lists group add")

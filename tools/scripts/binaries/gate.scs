@@ -5,6 +5,7 @@
 import "../modules/contract.scs" as contract
 import "../modules/gate-format.scs" as gate_format
 import "../modules/gate-lint.scs" as gate_lint
+import "../modules/gate-launchers.scs" as gate_launchers
 import "../modules/gate-secrets.scs" as gate_secrets
 import "../modules/gate-self.scs" as gate_self
 import "../modules/gate-shellcheck.scs" as gate_shellcheck
@@ -47,6 +48,9 @@ function run_check(name: string, root: path) -> list<string> {
     }
     if name == "tests" {
         return gate_tests.check(root)
+    }
+    if name == "launchers" {
+        return gate_launchers.check(root)
     }
     if name == "shellcheck" {
         return gate_shellcheck.check(root)

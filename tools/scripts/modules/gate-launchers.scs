@@ -1,0 +1,99 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./repo.scs" as repo
+import "./verdict.scs" as verdict
+
+function basename(program: string) -> string {
+    let parts = program.split("/")
+    if parts.length() == 0 {
+        return program
+    }
+    return parts[parts.length() - 1]
+}
+
+function program_of(item: string) -> string {
+    match item.index_of("\"") {
+        ok(start) => {
+            match item.substring(start + 1, item.length() - start - 1) {
+                ok(text) => {
+                    let mutable program = text
+                    if program.ends_with("\"") {
+                        match program.substring(0, program.length() - 1) {
+                            ok(trimmed) => {
+                                program = trimmed
+                            }
+                            error(_) => {}
+                        }
+                    }
+                    return basename(program)
+                }
+                error(_) => {
+                    return ""
+                }
+            }
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function refused_program(program: string) -> boolean {
+    let refused = ["sh", "bash", "dash", "ash", "zsh", "csh", "ksh", "mksh", "tcsh", "fish", "env", "xargs", "busybox", "toybox", "python", "python3", "perl", "ruby", "node", "php", "lua", "reuse", "mdformat", "yamllint"]
+    for name in refused {
+        if program == name {
+            return true
+        }
+    }
+    return program == "ld.so" or program.starts_with("ld-linux") or program.starts_with("ld.so.") or program == "libc.so.6"
+}
+
+public function offending_line(line: string) -> string {
+    match line.find_all_regex("process\\.(request|spawn)\\(\\s*\"([^\"]+)\"") {
+        ok(matches) => {
+            for item in matches {
+                let program = program_of(item)
+                if refused_program(program) {
+                    return program
+                }
+            }
+            return ""
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+public function check(root: path) -> list<string> {
+    match repo.tracked_files(root) {
+        ok(files) => {
+            let mutable problems: list<string> = []
+            for relative in files {
+                if relative.ends_with(".scs") {
+                    match filesystem.read_file(root / relative) {
+                        ok(content) => {
+                            let mutable number = 0
+                            for line in content.lines() {
+                                number = number + 1
+                                let program = offending_line(line)
+                                if program != "" {
+                                    problems.append("{relative}:{number}: {program}")
+                                }
+                            }
+                        }
+                        error(failure) => {
+                            problems.append("{relative}: {failure.kind}")
+                        }
+                    }
+                }
+            }
+            return verdict.finding(problems.length() == 0, "launchers", problems.join("; "))
+        }
+        error(message) => {
+            return verdict.finding(false, "launchers", message)
+        }
+    }
+}

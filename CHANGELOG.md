@@ -9,10 +9,18 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - `identity version --help` prints the command synopsis instead of refusing the
   argument.
+- A `launchers` gate check: a literal `process.request` or `process.spawn`
+  naming a shebang tool or an interpreter fails before the run, so the 0.7.1
+  refusal is caught in the gate instead of at launch.
+- The gate names its log `gate-<revision>.log` unless `--log` is given, so a
+  log can no longer be mistaken for evidence of another commit.
 - `CONTRIBUTING.md` states the maintainer workflow and that external
   contributions are not accepted.
 
 ### Changed
+
+- The `identity --help` synopsis writes `--groups <text>` and `--shell <path>`,
+  matching the generated per-command help.
 
 - The README answers the five questions in order — what, why, get started, help
   and maintainers — and links the interpreter project.

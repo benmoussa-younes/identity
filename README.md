@@ -33,7 +33,7 @@ to run it; applying needs root.
 ## Commands
 
 ```sh
-identity user create NAME [--groups LIST] [--shell PATH] [--apply]
+identity user create NAME [--groups <text>] [--shell <path>] [--apply]
 identity user delete NAME [--apply]
 identity group create NAME [--apply]
 identity group add USER GROUP [--apply]

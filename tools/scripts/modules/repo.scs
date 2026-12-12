@@ -8,6 +8,27 @@ public function root_path(script: path) -> path {
     return script.parent().parent().parent().parent()
 }
 
+public function log_name(revision: string) -> string {
+    if revision == "" {
+        return "gate.log"
+    }
+    return "gate-{revision}.log"
+}
+
+function current_revision(root: path) -> string {
+    match process.run(process.request("git", ["rev-parse", "--short=7", "HEAD"]).with_working_directory(root).with_timeout(60000)) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                return completed.standard_output.trim_whitespace()
+            }
+            return ""
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
 public function log_path(root: path, override: string) -> path {
     if override.trim_whitespace() != "" {
         return override.to_path()
@@ -17,7 +38,7 @@ public function log_path(root: path, override: string) -> path {
     if base.trim_whitespace() == "" {
         base = "/tmp"
     }
-    return base.to_path() / "opencode" / root.base_name() / "logs" / "gate.log"
+    return base.to_path() / "opencode" / root.base_name() / "logs" / log_name(current_revision(root))
 }
 
 public function tracked_files(root: path) -> result<list<string>, string> {
