@@ -6,6 +6,7 @@ import "../tools/scripts/modules/language.scs" as language
 import "../tools/scripts/modules/contract.scs" as contract
 import "../tools/scripts/modules/gate-self.scs" as gate_self
 import "../tools/scripts/modules/gate-launchers.scs" as gate_launchers
+import "../tools/scripts/modules/repo.scs" as repo
 
 function root_path() -> path {
     return process.script_path().parent().parent()
@@ -291,6 +292,8 @@ function main() -> integer {
     failures = failures + check(gate_launchers.offending_line("let request = process.request(\"/usr/bin/yamllint\", [])") == "yamllint", "launcher check finds a pathed tool")
     failures = failures + check(gate_launchers.offending_line("let request = process.request(\"git\", [])") == "", "launcher check accepts a binary")
     failures = failures + check(gate_launchers.offending_line("let request = process.request(program, [])") == "", "launcher check ignores a computed program")
+    failures = failures + check(repo.log_name("a70133b") == "gate-a70133b.log", "log name carries the revision")
+    failures = failures + check(repo.log_name("") == "gate.log", "log name without a revision")
     let version = run_identity(["version"])
     failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.1.3", "version")
     let version_help = run_identity(["version", "--help"])
