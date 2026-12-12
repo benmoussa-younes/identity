@@ -121,6 +121,25 @@ public function run(request: run_request) -> unit {
     }
 }
 
+public function ensure_trusted(name: string) -> unit {
+    match process.find_program_path(name) {
+        ok(found) => {
+            let resolved = found.to_string()
+            if process.identifier() == 0 and not trusted_location(resolved) {
+                refuse("{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin: {resolved}")
+            }
+        }
+        error(_) => {
+            refuse("{name} is not on PATH")
+        }
+    }
+}
+
+function trusted_location(program_path: string) -> boolean {
+    let directory = program_path.to_path().parent().to_string()
+    return directory == "/usr/sbin" or directory == "/usr/bin" or directory == "/sbin" or directory == "/bin"
+}
+
 public function print_plan(program: string, arguments: list<string>, parsed: cli_arguments) -> unit {
     let plan = CommandPlan(program = program, arguments = arguments)
     match output_of(parsed) {

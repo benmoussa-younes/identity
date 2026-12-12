@@ -43,8 +43,8 @@ per shared behaviour.
   the running interpreter through `/proc/self/exe`; they are checked like
   every other file.
 - A new command adds its definition to `modules/catalogue.scs` and its synopsis
-to the usage text in `bin/identity.scs` in the same change.
-- A command name is `^[a-z][a-z0-9_-]*$` and its resolved real path stays under
+  to the usage text in `bin/identity.scs` in the same change.
+- A command name is `^[a-z][a-z0-9_-]*\z` and its resolved real path stays under
   `commands/`; the entry refuses anything else.
 - A secret never enters the repository, an argument list or a prompt.
 

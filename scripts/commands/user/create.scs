@@ -46,8 +46,8 @@ match command_line.optional_text(parsed, "groups") {
 }
 
 let creation_arguments = user.creation_arguments(name = name, shell = shell, groups = groups)
-let request = process.request("useradd", creation_arguments)
 if command_line.apply_requested(parsed) {
-    command_line.run(request)
+    command_line.ensure_trusted("useradd")
+    command_line.run(process.request("useradd", creation_arguments))
 }
 command_line.print_plan("useradd", creation_arguments, parsed)

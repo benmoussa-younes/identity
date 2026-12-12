@@ -124,7 +124,7 @@ and
 instead of the plain line.
 With
 .B \-\-apply
-the command runs as usual.
+the command runs as usual and the plan is not printed.
 .TP
 .B \-\-help
 Print the generated synopsis of the command.
@@ -170,6 +170,15 @@ The system tools are resolved from
 and run with the privileges of the caller, so a caller-controlled
 .B PATH
 runs a different program.
+With
+.B \-\-apply
+as root, a tool that resolves outside
+.IR /usr/sbin ,
+.IR /usr/bin ,
+.I /sbin
+or
+.I /bin
+is refused.
 See
 .I SECURITY.md
 in the source for the trusted-path rule.

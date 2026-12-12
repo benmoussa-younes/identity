@@ -312,7 +312,7 @@ function check_escaping_command() -> integer {
                                             let request = process.request((directory / "bin" / "identity.scs").to_string(), ["evil"]).with_timeout(120000)
                                             match process.run(request) {
                                                 ok(completed) => {
-                                                    result = check(completed.exit_code == 2, "escaping command symlink refused [exit={completed.exit_code}]")
+                                                    result = check(completed.exit_code == 2 and completed.standard_output == "" and completed.standard_error.contains("unknown command"), "escaping command symlink refused [exit={completed.exit_code}]")
                                                 }
                                                 error(failure) => {
                                                     result = check(false, "escaping command launch: {failure.message}")
@@ -416,7 +416,7 @@ function main() -> integer {
     failures = failures + check(exit_code_of(run_identity(["user", "nope"])) == 2, "unknown verb refused")
     failures = failures + check(exit_code_of(run_identity(["permission", "set", "/tmp/x"])) == 2, "planned permission command")
     let unknown = run_identity(["nope"])
-    failures = failures + check(exit_code_of(unknown) == 2, "unknown command")
+    failures = failures + check(exit_code_of(unknown) == 2 and output_of(unknown) == "" and error_of(unknown).contains("usage:"), "unknown command")
     let planned = run_identity(["user", "create"])
     failures = failures + check(exit_code_of(planned) == 2, "planned command")
     failures = failures + check(exit_code_of(run_identity(["user", "create", "alice", "--groups", "bad group"])) == 2, "invalid group member rejected")

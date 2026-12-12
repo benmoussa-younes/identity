@@ -14,6 +14,10 @@ Keep a Changelog; the project follows Semantic Versioning.
   refusal is caught in the gate instead of at launch.
 - The gate names its log `gate-<revision>.log` unless `--log` is given, so a
   log can no longer be mistaken for evidence of another commit.
+- With `--apply` as root, a system tool that resolves outside `/usr/sbin`,
+  `/usr/bin`, `/sbin` or `/bin` is refused.
+- The Debian package no longer ships `modules/interpreter.scs`, which only the
+  tools and the hook import.
 - `identity describe` prints the command catalogue as one JSON document, with
   the planned commands marked; `identity describe user create` narrows it to
   one command.
@@ -43,6 +47,13 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - The `docs/` directory is removed and ignored; its records stay in the git
   history and the user documentation moves to the website.
+
+### Fixed
+
+- A name with a trailing newline is refused: the pattern is anchored with `\z`,
+  so validation holds for every name-based command.
+- A usage error prints the synopsis to standard error and the unknown-command
+  label is filtered of control characters.
 
 ## [0.1.3](https://github.com/benmoussa-younes/identity/compare/0.1.2...0.1.3) - 2026-12-09
 

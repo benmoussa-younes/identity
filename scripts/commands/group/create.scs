@@ -14,8 +14,8 @@ if not group.name_valid(name) {
 }
 
 let creation_arguments = group.creation_arguments(name)
-let request = process.request("groupadd", creation_arguments)
 if command_line.apply_requested(parsed) {
-    command_line.run(request)
+    command_line.ensure_trusted("groupadd")
+    command_line.run(process.request("groupadd", creation_arguments))
 }
 command_line.print_plan("groupadd", creation_arguments, parsed)

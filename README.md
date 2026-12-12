@@ -72,6 +72,8 @@ learn the interface without parsing help text.
 - The default is a plan; `--apply` is the only path to a change.
 - The system tools are resolved from `PATH`; run `identity` with a trusted
   `PATH`, especially as root. See [`SECURITY.md`](SECURITY.md).
+- With `--apply` as root, a system tool that resolves outside `/usr/sbin`,
+  `/usr/bin`, `/sbin` or `/bin` is refused.
 - The tests put fake programs first in `PATH` and never touch the host.
 
 ## Status
