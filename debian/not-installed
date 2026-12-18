@@ -4,7 +4,7 @@ LICENSES
 REUSE.toml
 SECURITY.md
 STYLE.md
-scripts/scripts/modules/interpreter.scs
+scripts/modules/interpreter.scs
 tests
 tools
 .github
