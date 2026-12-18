@@ -23,32 +23,14 @@ function declares_step(text: string, command: string) -> boolean {
     return false
 }
 
-function declares_profile(agents: string, profile: string) -> boolean {
-    for line in agents.lines() {
-        let trimmed = line.trim_whitespace()
-        if trimmed.starts_with("`Gate profile: ") {
-            let rest = trimmed.strip_prefix("`Gate profile: ")
-            if rest.starts_with(profile + "`") {
-                return true
-            }
-        }
-    }
-    return false
-}
-
 public function declares_tool_steps(root: path) -> boolean {
     let workflow = repo.read_text(root, ".github/workflows/ci.yml")
     return declares_step(workflow, "reuse lint") and declares_step(workflow, "mdformat --check .") and declares_step(workflow, "yamllint .")
 }
 
 public function check(root: path, executed: list<string>) -> list<string> {
-    let profile = contract.profile()
     let mandatory = contract.mandatory()
-    let agents = repo.read_text(root, "AGENTS.md")
     let mutable result: list<string> = []
-    for line in verdict.finding(declares_profile(agents, profile), "self profile", "AGENTS.md does not declare `Gate profile: {profile}`.") {
-        result.append(line)
-    }
     let mutable names = executed
     names.append("self")
     let mutable seen: list<string> = []

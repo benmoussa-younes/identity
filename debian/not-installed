@@ -1,11 +1,9 @@
-AGENTS.md
 CONTRIBUTING.md
 LICENSE
 LICENSES
 REUSE.toml
 SECURITY.md
 STYLE.md
-scripts/AGENTS.md
 scripts/modules/interpreter.scs
 tests
 tools
