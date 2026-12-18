@@ -6,7 +6,7 @@ SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = [".github/workflows/ci.yml", ".gitignore", ".yamllint", ".mdformat.toml"]
+path = [".github/workflows/ci.yml", ".github/workflows/release.yml", ".gitignore", ".yamllint", ".mdformat.toml"]
 SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
