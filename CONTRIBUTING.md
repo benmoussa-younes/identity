@@ -13,8 +13,7 @@ gate.
 - The project is `.scs` only: no shell, Python, Perl, Ruby or JavaScript file,
   including a temporary one.
 - The entry, the commands and the modules keep their one-concern split; the
-  rules are [`AGENTS.md`](AGENTS.md), [`STYLE.md`](STYLE.md) and
-  [`scripts/AGENTS.md`](scripts/AGENTS.md).
+  rules are [`STYLE.md`](STYLE.md) and the project profile.
 - A command renders a plan by default, `--apply` performs it and `--json` is
   the machine form; a change is validated before it is rendered.
 

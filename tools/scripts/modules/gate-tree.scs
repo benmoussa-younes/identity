@@ -7,7 +7,6 @@ import "./verdict.scs" as verdict
 
 function required_files() -> list<string> {
     return [
-        "AGENTS.md",
         "CHANGELOG.md",
         "LICENSE",
         "LICENSES/CC-BY-SA-4.0.txt",
@@ -16,7 +15,6 @@ function required_files() -> list<string> {
         "REUSE.toml",
         "SECURITY.md",
         "STYLE.md",
-        "scripts/AGENTS.md",
         "scripts/bin/identity.scs",
         "tests/run.scs",
         "tools/scripts/binaries/format.scs",
