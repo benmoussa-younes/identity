@@ -21,6 +21,14 @@ function fake_program() -> string {
     lines.append("let arguments = process.arguments()")
     lines.append("let log_path = environment.get_variable(\"IDENTITY_FAKE_LOG\").value_or(\"log\")")
     lines.append("filesystem.append_file(arguments.join(\" \") + \"\\n\", log_path.to_path()).ignore_error()")
+    lines.append("let out_text = environment.get_variable(\"IDENTITY_FAKE_STDOUT\").value_or(\"\")")
+    lines.append("if out_text != \"\" \{")
+    lines.append("    io.write_standard_output_line(out_text)")
+    lines.append("\}")
+    lines.append("let err_text = environment.get_variable(\"IDENTITY_FAKE_STDERR\").value_or(\"\")")
+    lines.append("if err_text != \"\" \{")
+    lines.append("    io.write_standard_error_line(err_text)")
+    lines.append("\}")
     lines.append("let code_text = environment.get_variable(\"IDENTITY_FAKE_EXIT_CODE\").value_or(\"0\")")
     lines.append("process.exit_with_code(code_text.parse_integer().value_or(0))")
     return lines.join("\n") + "\n"
@@ -50,6 +58,18 @@ function run_identity(arguments: list<string>, fake: path, log: path, exit_code:
     overlay["PATH"] = "{fake}:{base_path}"
     overlay["IDENTITY_FAKE_LOG"] = log.to_string()
     overlay["IDENTITY_FAKE_EXIT_CODE"] = exit_code
+    let request = process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment(overlay).with_timeout(120000)
+    return process.run(request)
+}
+
+function run_identity_with_streams(arguments: list<string>, fake: path, log: path, exit_code: string, fake_stdout: string, fake_stderr: string) -> result<process_result, error> {
+    let base_path = environment.get_variable("PATH").value_or("")
+    let mutable overlay: map<string, string> = {}
+    overlay["PATH"] = "{fake}:{base_path}"
+    overlay["IDENTITY_FAKE_LOG"] = log.to_string()
+    overlay["IDENTITY_FAKE_EXIT_CODE"] = exit_code
+    overlay["IDENTITY_FAKE_STDOUT"] = fake_stdout
+    overlay["IDENTITY_FAKE_STDERR"] = fake_stderr
     let request = process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment(overlay).with_timeout(120000)
     return process.run(request)
 }
@@ -264,6 +284,7 @@ function main() -> integer {
 
     failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "developers", "--apply"], program = "groupadd", expected = "developers", machine = false, fake = fake, log = fake / "group-create-apply.log")
     failures = failures + check_apply(name = "group create apply json", arguments = ["group", "create", "developers", "--apply", "--json"], program = "groupadd", expected = "developers", machine = true, fake = fake, log = fake / "group-create-apply-json.log")
+    failures = failures + check_apply(name = "group create apply global", arguments = ["--apply", "group", "create", "developers"], program = "groupadd", expected = "developers", machine = false, fake = fake, log = fake / "group-create-apply-global.log")
     failures = failures + check_dry_run(name = "group create default", arguments = ["group", "create", "developers"], plan = "groupadd", fake = fake, log = fake / "group-create-default.log")
     failures = failures + check_dry_run(name = "group create dry-run", arguments = ["group", "create", "developers", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-dry-run.log")
     failures = failures + check_dry_run(name = "group create apply dry-run", arguments = ["group", "create", "developers", "--apply", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-apply-dry-run.log")
@@ -271,6 +292,7 @@ function main() -> integer {
 
     failures = failures + check_apply(name = "group add apply", arguments = ["group", "add", "alice", "developers", "--apply"], program = "gpasswd", expected = "-a alice developers", machine = false, fake = fake, log = fake / "group-add-apply.log")
     failures = failures + check_apply(name = "group add apply json", arguments = ["group", "add", "alice", "developers", "--apply", "--json"], program = "gpasswd", expected = "-a alice developers", machine = true, fake = fake, log = fake / "group-add-apply-json.log")
+    failures = failures + check_apply(name = "group add apply global", arguments = ["--apply", "group", "add", "alice", "developers"], program = "gpasswd", expected = "-a alice developers", machine = false, fake = fake, log = fake / "group-add-apply-global.log")
     failures = failures + check_dry_run(name = "group add default", arguments = ["group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-default.log")
     failures = failures + check_dry_run(name = "group add dry-run", arguments = ["group", "add", "alice", "developers", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run.log")
     failures = failures + check_dry_run(name = "group add apply dry-run", arguments = ["group", "add", "alice", "developers", "--apply", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-apply-dry-run.log")
@@ -278,10 +300,34 @@ function main() -> integer {
 
     failures = failures + check_apply(name = "group delete apply", arguments = ["group", "delete", "developers", "--apply"], program = "groupdel", expected = "developers", machine = false, fake = fake, log = fake / "group-delete-apply.log")
     failures = failures + check_apply(name = "group delete apply json", arguments = ["group", "delete", "developers", "--apply", "--json"], program = "groupdel", expected = "developers", machine = true, fake = fake, log = fake / "group-delete-apply-json.log")
+    failures = failures + check_apply(name = "group delete apply global", arguments = ["--apply", "group", "delete", "developers"], program = "groupdel", expected = "developers", machine = false, fake = fake, log = fake / "group-delete-apply-global.log")
     failures = failures + check_dry_run(name = "group delete default", arguments = ["group", "delete", "developers"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-default.log")
     failures = failures + check_dry_run(name = "group delete dry-run", arguments = ["group", "delete", "developers", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-dry-run.log")
     failures = failures + check_dry_run(name = "group delete apply dry-run", arguments = ["group", "delete", "developers", "--apply", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-apply-dry-run.log")
     failures = failures + check_exit_code(name = "group delete exit code", arguments = ["group", "delete", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-delete-exit.log")
+
+    let stream_human_log = fake / "stream-human.log"
+    let stream_human = run_identity_with_streams(arguments = ["user", "create", "alice", "--apply"], fake = fake, log = stream_human_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
+    match stream_human {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "tool out" and completed.standard_error.trim_whitespace() == "tool err", "human apply inherits tool streams", "{completed.standard_output} {completed.standard_error}")
+            failures = failures + check(arguments_logged(stream_human_log).join("|") == "--create-home --shell /bin/bash alice", "human apply streams invocation", arguments_logged(stream_human_log).join("|"))
+        }
+        error(failure) => {
+            failures = failures + check(false, "human apply streams run", failure.message)
+        }
+    }
+    let stream_machine_log = fake / "stream-machine.log"
+    let stream_machine = run_identity_with_streams(arguments = ["user", "create", "alice", "--apply", "--json"], fake = fake, log = stream_machine_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
+    match stream_machine {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and not completed.standard_output.contains("tool out") and completed.standard_error.contains("tool out") and completed.standard_error.contains("tool err"), "json apply forwards tool streams to stderr", "{completed.standard_output} {completed.standard_error}")
+            failures = failures + check_result_document(name = "json apply streams", output = completed.standard_output, program = "useradd", expected = "--create-home --shell /bin/bash alice", expected_code = 0)
+        }
+        error(failure) => {
+            failures = failures + check(false, "json apply streams run", failure.message)
+        }
+    }
 
     let prefix = fake / "bin"
     let install = process.run(process.request("./tools/install.scs", ["--prefix", prefix.to_string()]).with_timeout(120000))

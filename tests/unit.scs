@@ -781,6 +781,30 @@ function main() -> integer {
     failures = failures + check(exit_code_of(run_identity(["--json"])) == 2, "entry global option without command")
     let entry_terminator = run_identity(["--", "version"])
     failures = failures + check(exit_code_of(entry_terminator) == 0 and output_of(entry_terminator).trim_whitespace() == "identity 0.2.0", "entry terminator before command")
+    let terminator_option = run_identity(["--", "user", "create", "alice", "--json"])
+    failures = failures + check(exit_code_of(terminator_option) == 2 and error_of(terminator_option).contains("unexpected positional argument"), "entry terminator keeps command options positional")
+    let terminator_version_option = run_identity(["--", "version", "--json"])
+    failures = failures + check(exit_code_of(terminator_version_option) == 2 and error_of(terminator_version_option).contains("unexpected positional argument"), "entry terminator keeps version options positional")
+    let terminator_with_global = run_identity(["--json", "--", "user", "create", "alice"])
+    failures = failures + check(exit_code_of(terminator_with_global) == 0 and output_of(terminator_with_global).contains("\"program\":\"useradd\""), "entry global before terminator")
+    let global_dry_run_cases: list<list<string>> = [
+        ["--dry-run", "user", "delete", "alice"],
+        ["--dry-run", "group", "create", "developers"],
+        ["--dry-run", "group", "add", "alice", "developers"],
+        ["--dry-run", "group", "delete", "developers"]
+    ]
+    let global_dry_run_plans: list<string> = [
+        "userdel alice",
+        "groupadd developers",
+        "gpasswd -a alice developers",
+        "groupdel developers"
+    ]
+    let mutable dry_run_index = 0
+    while dry_run_index < global_dry_run_cases.length() {
+        let result = run_identity(global_dry_run_cases[dry_run_index])
+        failures = failures + check(exit_code_of(result) == 0 and output_of(result).trim_whitespace() == global_dry_run_plans[dry_run_index], "global dry-run before [{global_dry_run_cases[dry_run_index].join(" ")}]")
+        dry_run_index = dry_run_index + 1
+    }
     let early_unknown = run_identity(["--bogus", "user", "create", "alice"])
     failures = failures + check(exit_code_of(early_unknown) == 2 and error_of(early_unknown).contains("unknown option --bogus") and error_of(early_unknown).contains("usage:"), "entry unknown leading option")
     let leading_specific = run_identity(["--shell", "/bin/zsh", "user", "create", "alice"])

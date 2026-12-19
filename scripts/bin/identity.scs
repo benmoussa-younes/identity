@@ -232,6 +232,7 @@ let mutable index = 0
 let mutable global_options: list<string> = []
 let mutable help_requested = false
 let mutable version_alias = false
+let mutable entry_terminator = false
 let mutable collecting = true
 while collecting and index < arguments.length() {
     let word = arguments[index]
@@ -247,6 +248,7 @@ while collecting and index < arguments.length() {
         index = index + 1
         collecting = false
     } else if word == "--" {
+        entry_terminator = true
         index = index + 1
         collecting = false
     } else if word.starts_with("-") and word != "-" {
@@ -288,6 +290,9 @@ match command_path(bin = bin, arguments = command_tokens) {
                     let mutable forwarded: list<string> = []
                     for item in global_options {
                         forwarded.append(item)
+                    }
+                    if entry_terminator {
+                        forwarded.append("--")
                     }
                     for item in rest {
                         forwarded.append(item)
