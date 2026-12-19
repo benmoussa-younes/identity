@@ -22,10 +22,23 @@ identity \- render explicit user, group, permission and policy plans
 .br
 .B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] user delete
 .I NAME
+[\fB\-\-purge\-home\fR]
 .br
 .B identity [\fB\-\-json\fR] user list
 .br
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] user lock
+.I NAME
+.br
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] user modify
+.I NAME
+[\fB\-\-shell\fR \fIpath\fR]
+[\fB\-\-comment\fR \fItext\fR]
+[\fB\-\-home\fR \fIpath\fR]
+.br
 .B identity [\fB\-\-json\fR] user show
+.I NAME
+.br
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] user unlock
 .I NAME
 .br
 .B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] group create
@@ -38,6 +51,9 @@ identity \- render explicit user, group, permission and policy plans
 .I NAME
 .br
 .B identity [\fB\-\-json\fR] group list
+.br
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] group remove
+.I USER GROUP
 .br
 .B identity [\fB\-\-json\fR] group show
 .I NAME
@@ -64,6 +80,7 @@ argument list.
 The system tools are
 .BR useradd (8),
 .BR userdel (8),
+.BR usermod (8),
 .BR groupadd (8),
 .BR gpasswd (1)
 and
@@ -88,9 +105,9 @@ change it.
 Create commands accept names matching
 .BR [a-z_][a-z0-9_-]*
 of at most 32 characters.
-Commands that address existing accounts or groups (user delete, group add
-and group delete) also accept names with uppercase letters, dots and a
-trailing dollar, matching
+Commands that address existing accounts or groups (user delete, user lock,
+user modify, user unlock, group add, group delete and group remove) also
+accept names with uppercase letters, dots and a trailing dollar, matching
 .BR [A-Za-z_][A-Za-z0-9._-]* ,
 so existing accounts can be managed.
 A shell path is absolute, uses letters, digits, dot, underscore, plus, slash
@@ -131,6 +148,11 @@ sets a comma-separated list of groups.
 Render a
 .B userdel
 plan.
+With
+.B \-\-purge\-home
+the plan passes
+.B \-\-remove
+to delete the home directory and mail spool.
 .TP
 .B user list
 List NSS accounts through
@@ -144,6 +166,23 @@ and a
 .I users
 array.
 .TP
+.B user lock \fINAME\fR
+Render a
+.B usermod \-\-lock
+plan.
+.TP
+.B user modify \fINAME\fR
+Render a
+.BR usermod (8)
+plan from
+.BR \-\-shell ,
+.B \-\-comment
+and
+.BR \-\-home ;
+at least one change option is required.
+Shell and home are normalized absolute paths; the comment refuses control
+and format characters.
+.TP
 .B user show \fINAME\fR
 Show one NSS account through
 .BR getent (1)
@@ -154,6 +193,11 @@ one document with
 and
 .IR user .
 The password or hash field is never read into the output.
+.TP
+.B user unlock \fINAME\fR
+Render a
+.B usermod \-\-unlock
+plan.
 .TP
 .B group create \fINAME\fR
 Render a
@@ -181,6 +225,11 @@ print one document with
 and a
 .I groups
 array.
+.TP
+.B group remove \fIUSER GROUP\fR
+Render a
+.B gpasswd \-d
+plan that removes the user from the group.
 .TP
 .B group show \fINAME\fR
 Show one NSS group through
@@ -306,6 +355,7 @@ in the source for the trusted-path rule.
 .SH "SEE ALSO"
 .BR useradd (8),
 .BR userdel (8),
+.BR usermod (8),
 .BR groupadd (8),
 .BR gpasswd (1),
 .BR groupdel (8),

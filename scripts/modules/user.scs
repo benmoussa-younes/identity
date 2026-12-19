@@ -37,13 +37,13 @@ public function existing_name_valid(name: string) -> boolean {
     }
 }
 
-public function shell_valid(shell: string) -> boolean {
-    match shell.matches("^/[A-Za-z0-9._+/-]+\\z") {
+public function path_valid(value: string) -> boolean {
+    match value.matches("^/[A-Za-z0-9._+/-]+\\z") {
         ok(syntactic) => {
-            if not syntactic or shell.ends_with("/") or shell.contains("//") {
+            if not syntactic or value.ends_with("/") or value.contains("//") {
                 return false
             }
-            for part in shell.split("/") {
+            for part in value.split("/") {
                 if part == "." or part == ".." {
                     return false
                 }
@@ -56,6 +56,48 @@ public function shell_valid(shell: string) -> boolean {
     }
 }
 
+public function shell_valid(shell: string) -> boolean {
+    return path_valid(shell)
+}
+
+public function comment_valid(comment: string) -> boolean {
+    match comment.matches("[\\p\{Cc\}\\p\{Cf\}]") {
+        ok(found) => {
+            return not found
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function modification_arguments(name: string, shell: option<string>, comment: option<string>, home: option<string>) -> list<string> {
+    let mutable arguments: list<string> = []
+    match shell {
+        some(value) => {
+            arguments.append("--shell")
+            arguments.append(value)
+        }
+        none => {}
+    }
+    match comment {
+        some(value) => {
+            arguments.append("--comment")
+            arguments.append(value)
+        }
+        none => {}
+    }
+    match home {
+        some(value) => {
+            arguments.append("--home")
+            arguments.append(value)
+        }
+        none => {}
+    }
+    arguments.append(name)
+    return arguments
+}
+
 public function creation_arguments(name: string, shell: string, groups: list<string>) -> list<string> {
     let mutable arguments: list<string> = ["--create-home", "--shell", shell]
     if groups.length() > 0 {
@@ -66,8 +108,11 @@ public function creation_arguments(name: string, shell: string, groups: list<str
     return arguments
 }
 
-public function deletion_arguments(name: string) -> list<string> {
+public function deletion_arguments(name: string, purge_home: boolean) -> list<string> {
     let mutable arguments: list<string> = []
+    if purge_home {
+        arguments.append("--remove")
+    }
     arguments.append(name)
     return arguments
 }

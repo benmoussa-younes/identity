@@ -317,6 +317,7 @@ function main() -> integer {
     failures = failures + install_fake(fake / "groupadd", source)
     failures = failures + install_fake(fake / "gpasswd", source)
     failures = failures + install_fake(fake / "groupdel", source)
+    failures = failures + install_fake(fake / "usermod", source)
     failures = failures + install_fixture(program = fake / "getent", source = root_path() / "tests" / "fixtures" / "getent.scs")
 
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply.log")
@@ -351,6 +352,16 @@ function main() -> integer {
 
     failures = failures + check_apply(name = "user delete apply", arguments = ["user", "delete", "alice", "--apply"], program = "userdel", expected = "alice", machine = false, fake = fake, log = fake / "user-delete-apply.log")
     failures = failures + check_apply(name = "user delete apply json", arguments = ["user", "delete", "alice", "--apply", "--json"], program = "userdel", expected = "alice", machine = true, fake = fake, log = fake / "user-delete-apply-json.log")
+    failures = failures + check_apply(name = "user delete purge home apply", arguments = ["user", "delete", "alice", "--purge-home", "--apply"], program = "userdel", expected = "--remove alice", machine = false, fake = fake, log = fake / "user-delete-purge-apply.log")
+    failures = failures + check_apply(name = "user modify apply", arguments = ["user", "modify", "alice", "--shell", "/bin/zsh", "--comment", "Engineer", "--home", "/accounts/alice", "--apply"], program = "usermod", expected = "--shell /bin/zsh --comment Engineer --home /accounts/alice alice", machine = false, fake = fake, log = fake / "user-modify-apply.log")
+    failures = failures + check_apply(name = "user modify apply json", arguments = ["--apply", "--json", "user", "modify", "alice", "--shell", "/bin/zsh"], program = "usermod", expected = "--shell /bin/zsh alice", machine = true, fake = fake, log = fake / "user-modify-apply-json.log")
+    failures = failures + check_apply(name = "user lock apply", arguments = ["user", "lock", "alice", "--apply"], program = "usermod", expected = "--lock alice", machine = false, fake = fake, log = fake / "user-lock-apply.log")
+    failures = failures + check_apply(name = "user unlock apply", arguments = ["user", "unlock", "alice", "--apply"], program = "usermod", expected = "--unlock alice", machine = false, fake = fake, log = fake / "user-unlock-apply.log")
+    failures = failures + check_dry_run(name = "user modify dry-run", arguments = ["user", "modify", "alice", "--shell", "/bin/zsh", "--dry-run"], plan = "usermod --shell /bin/zsh alice", fake = fake, log = fake / "user-modify-dry-run.log")
+    failures = failures + check_exit_code(name = "user modify exit code", arguments = ["user", "modify", "alice", "--shell", "/bin/zsh", "--apply"], expected_code = "7", fake = fake, log = fake / "user-modify-exit.log")
+    failures = failures + check_exit_code(name = "user lock exit code", arguments = ["user", "lock", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-lock-exit.log")
+    failures = failures + check_exit_code(name = "user unlock exit code", arguments = ["user", "unlock", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-unlock-exit.log")
+    failures = failures + check_exit_code(name = "user delete purge exit code", arguments = ["user", "delete", "alice", "--purge-home", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-purge-exit.log")
     failures = failures + check_dry_run(name = "user delete default", arguments = ["user", "delete", "alice"], plan = "userdel", fake = fake, log = fake / "user-delete-default.log")
     failures = failures + check_dry_run(name = "user delete dry-run", arguments = ["user", "delete", "alice", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-dry-run.log")
     failures = failures + check_dry_run(name = "user delete apply dry-run", arguments = ["user", "delete", "alice", "--apply", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-apply-dry-run.log")
@@ -374,6 +385,9 @@ function main() -> integer {
 
     failures = failures + check_apply(name = "group delete apply", arguments = ["group", "delete", "developers", "--apply"], program = "groupdel", expected = "developers", machine = false, fake = fake, log = fake / "group-delete-apply.log")
     failures = failures + check_apply(name = "group delete apply json", arguments = ["group", "delete", "developers", "--apply", "--json"], program = "groupdel", expected = "developers", machine = true, fake = fake, log = fake / "group-delete-apply-json.log")
+    failures = failures + check_apply(name = "group remove apply", arguments = ["group", "remove", "alice", "developers", "--apply"], program = "gpasswd", expected = "-d alice developers", machine = false, fake = fake, log = fake / "group-remove-apply.log")
+    failures = failures + check_dry_run(name = "group remove dry-run", arguments = ["group", "remove", "alice", "developers", "--dry-run"], plan = "gpasswd -d alice developers", fake = fake, log = fake / "group-remove-dry-run.log")
+    failures = failures + check_exit_code(name = "group remove exit code", arguments = ["group", "remove", "alice", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-remove-exit.log")
     failures = failures + check_apply(name = "group delete apply global", arguments = ["--apply", "group", "delete", "developers"], program = "groupdel", expected = "developers", machine = false, fake = fake, log = fake / "group-delete-apply-global.log")
     failures = failures + check_dry_run(name = "group delete default", arguments = ["group", "delete", "developers"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-default.log")
     failures = failures + check_dry_run(name = "group delete dry-run", arguments = ["group", "delete", "developers", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-dry-run.log")
@@ -732,7 +746,7 @@ function main() -> integer {
                     failures = failures + check(false, "package contains command {relative}", relative)
                 }
             }
-            failures = failures + check(command_files.length() == 14 and missing_commands == 0, "package holds every command file", "{command_files.length()} source, {missing_commands} missing")
+            failures = failures + check(command_files.length() == 18 and missing_commands == 0, "package holds every command file", "{command_files.length()} source, {missing_commands} missing")
         }
         error(failure) => {
             failures = failures + check(false, "package command glob", failure.message)

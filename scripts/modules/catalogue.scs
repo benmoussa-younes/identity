@@ -47,8 +47,8 @@ public function user_create_definition() -> cli_definition {
 
 public function user_delete_definition() -> cli_definition {
     return cli.definition(
-        "identity [--apply] [--dry-run] [--json] user delete NAME",
-        command_line.options([]),
+        "identity [--apply] [--dry-run] [--json] user delete NAME [--purge-home]",
+        command_line.options([cli.option("purge-home", "boolean", false, [])]),
         [cli.positional("name", "text", true, [])]
     )
 }
@@ -61,10 +61,34 @@ public function user_list_definition() -> cli_definition {
     )
 }
 
+public function user_lock_definition() -> cli_definition {
+    return cli.definition(
+        "identity [--apply] [--dry-run] [--json] user lock NAME",
+        command_line.options([]),
+        [cli.positional("name", "text", true, [])]
+    )
+}
+
+public function user_modify_definition() -> cli_definition {
+    return cli.definition(
+        "identity [--apply] [--dry-run] [--json] user modify NAME [--shell <path>] [--comment <text>] [--home <path>]",
+        command_line.options([cli.option("shell", "path", false, []), cli.option("comment", "text", false, []), cli.option("home", "path", false, [])]),
+        [cli.positional("name", "text", true, [])]
+    )
+}
+
 public function user_show_definition() -> cli_definition {
     return cli.definition(
         "identity [--json] user show NAME",
         [cli.option("json", "boolean", false, [])],
+        [cli.positional("name", "text", true, [])]
+    )
+}
+
+public function user_unlock_definition() -> cli_definition {
+    return cli.definition(
+        "identity [--apply] [--dry-run] [--json] user unlock NAME",
+        command_line.options([]),
         [cli.positional("name", "text", true, [])]
     )
 }
@@ -98,6 +122,14 @@ public function group_list_definition() -> cli_definition {
         "identity [--json] group list",
         [cli.option("json", "boolean", false, [])],
         []
+    )
+}
+
+public function group_remove_definition() -> cli_definition {
+    return cli.definition(
+        "identity [--apply] [--dry-run] [--json] group remove USER GROUP",
+        command_line.options([]),
+        [cli.positional("user", "text", true, []), cli.positional("group", "text", true, [])]
     )
 }
 
@@ -140,11 +172,15 @@ function entries() -> list<Entry> {
         Entry(name = "user create", planned = false, definition = user_create_definition()),
         Entry(name = "user delete", planned = false, definition = user_delete_definition()),
         Entry(name = "user list", planned = false, definition = user_list_definition()),
+        Entry(name = "user lock", planned = false, definition = user_lock_definition()),
+        Entry(name = "user modify", planned = false, definition = user_modify_definition()),
         Entry(name = "user show", planned = false, definition = user_show_definition()),
+        Entry(name = "user unlock", planned = false, definition = user_unlock_definition()),
         Entry(name = "group create", planned = false, definition = group_create_definition()),
         Entry(name = "group add", planned = false, definition = group_add_definition()),
         Entry(name = "group delete", planned = false, definition = group_delete_definition()),
         Entry(name = "group list", planned = false, definition = group_list_definition()),
+        Entry(name = "group remove", planned = false, definition = group_remove_definition()),
         Entry(name = "group show", planned = false, definition = group_show_definition()),
         Entry(name = "permission set", planned = true, definition = permission_set_definition()),
         Entry(name = "policy plan", planned = true, definition = policy_plan_definition()),

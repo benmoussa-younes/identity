@@ -13,7 +13,7 @@ if not user.existing_name_valid(name) {
     command_line.refuse("invalid user name")
 }
 
-let deletion_arguments = user.deletion_arguments(name)
+let deletion_arguments = user.deletion_arguments(name = name, purge_home = parsed.has("purge-home"))
 if command_line.apply_requested(parsed) {
     command_line.ensure_trusted("userdel")
     command_line.run(process.request("userdel", deletion_arguments), "userdel", deletion_arguments, parsed)
