@@ -286,6 +286,44 @@ function parse_permission_set(fields: map<string, json_value>) -> result<list<li
     return ok(permission.plans(path_value = path_text, mode = mode_option, owner = owner_option, group_name = group_option))
 }
 
+function field_allowed(kind: string, field: string) -> boolean {
+    if field == "kind" {
+        return true
+    }
+    if kind == "group create" or kind == "group delete" {
+        return field == "name"
+    }
+    if kind == "group add" or kind == "group remove" {
+        return field == "user" or field == "group"
+    }
+    if kind == "user create" {
+        return field == "name" or field == "shell" or field == "groups"
+    }
+    if kind == "user modify" {
+        return field == "name" or field == "shell" or field == "comment" or field == "home"
+    }
+    if kind == "user lock" or kind == "user unlock" {
+        return field == "name"
+    }
+    if kind == "user delete" {
+        return field == "name" or field == "purge_home"
+    }
+    if kind == "permission set" {
+        return field == "path" or field == "mode" or field == "owner" or field == "group"
+    }
+    return false
+}
+
+function known_kind(kind: string) -> boolean {
+    if kind == "group create" or kind == "group delete" or kind == "group add" or kind == "group remove" {
+        return true
+    }
+    if kind == "user create" or kind == "user modify" or kind == "user lock" or kind == "user unlock" or kind == "user delete" {
+        return true
+    }
+    return kind == "permission set"
+}
+
 function parse_action(value: json_value) -> result<list<list<string>>, string> {
     match value.as_map() {
         ok(fields) => {
@@ -295,6 +333,14 @@ function parse_action(value: json_value) -> result<list<list<string>>, string> {
                 }
                 error(message) => {
                     return error(message)
+                }
+            }
+            if not known_kind(kind) {
+                return error("unknown action kind")
+            }
+            for field in fields.keys() {
+                if not field_allowed(kind = kind, field = field) {
+                    return error("unknown field in action")
                 }
             }
             if kind == "group create" {
@@ -402,7 +448,7 @@ function parse_action(value: json_value) -> result<list<list<string>>, string> {
             if kind == "permission set" {
                 return parse_permission_set(fields = fields)
             }
-            return error("unknown action kind: {kind}")
+            return error("unknown action kind")
         }
         error(_) => {
             return error("each action must be an object")

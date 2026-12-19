@@ -444,6 +444,33 @@ function check_policy_cases() -> integer {
             failures = failures + check(exit_code_of(invalid_mode) == 2 and error_of(invalid_mode).contains("invalid mode"), "policy refuses invalid action mode")
             let relative = run_identity(["policy", "plan", "relative.json"])
             failures = failures + check(exit_code_of(relative) == 2 and error_of(relative).contains("invalid path"), "policy refuses relative file path")
+            let all_file = directory / "all.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"group add","user":"alice","group":"developers"},{"kind":"group remove","user":"alice","group":"developers"},{"kind":"group delete","name":"developers"},{"kind":"user create","name":"alice","shell":"/bin/zsh","groups":["developers"]},{"kind":"user modify","name":"alice","shell":"/bin/zsh","comment":"Engineer","home":"/accounts/alice"},{"kind":"user lock","name":"alice"},{"kind":"user unlock","name":"alice"},{"kind":"user delete","name":"alice","purge_home":true},{"kind":"permission set","path":"/accounts/alice","mode":"0755"}]}""", all_file).ignore_error()
+            let all_plan = run_identity(["policy", "plan", all_file.to_string()])
+            let all_output = output_of(all_plan)
+            failures = failures + check(exit_code_of(all_plan) == 0 and all_output.contains("groupadd developers") and all_output.contains("gpasswd -a alice developers") and all_output.contains("gpasswd -d alice developers") and all_output.contains("groupdel developers"), "policy supports group actions")
+            failures = failures + check(all_output.contains("useradd --create-home --shell /bin/zsh --groups developers alice") and all_output.contains("usermod --shell /bin/zsh --comment Engineer --home /accounts/alice alice") and all_output.contains("usermod --lock alice") and all_output.contains("usermod --unlock alice") and all_output.contains("userdel --remove alice") and all_output.contains("chmod 0755 /accounts/alice"), "policy supports user and permission actions")
+            let unknown_field_file = directory / "unknown-field.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers","extra":"x"}]}""", unknown_field_file).ignore_error()
+            let unknown_field = run_identity(["policy", "plan", unknown_field_file.to_string()])
+            failures = failures + check(exit_code_of(unknown_field) == 2 and error_of(unknown_field).contains("unknown field in action"), "policy refuses unknown action field")
+            let bad_owner_file = directory / "bad-owner.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"/accounts/alice","owner":"Bad!"}]}""", bad_owner_file).ignore_error()
+            let bad_owner = run_identity(["policy", "plan", bad_owner_file.to_string()])
+            failures = failures + check(exit_code_of(bad_owner) == 2 and error_of(bad_owner).contains("invalid owner"), "policy refuses invalid owner")
+            let bad_group_file = directory / "bad-group.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"/accounts/alice","group":"Bad!"}]}""", bad_group_file).ignore_error()
+            let bad_group = run_identity(["policy", "plan", bad_group_file.to_string()])
+            failures = failures + check(exit_code_of(bad_group) == 2 and error_of(bad_group).contains("invalid group"), "policy refuses invalid group")
+            let bad_path_file = directory / "bad-path.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"relative","mode":"0755"}]}""", bad_path_file).ignore_error()
+            let bad_path = run_identity(["policy", "plan", bad_path_file.to_string()])
+            failures = failures + check(exit_code_of(bad_path) == 2 and error_of(bad_path).contains("invalid path"), "policy refuses invalid action path")
+            let escape_file = directory / "escape.json"
+            let escape_text = r"""{"schema_version":1,"actions":[{"kind":"\u001bevil"}]}"""
+            filesystem.write_file_overwrite(escape_text, escape_file).ignore_error()
+            let escape = run_identity(["policy", "plan", escape_file.to_string()])
+            failures = failures + check(exit_code_of(escape) == 2 and error_of(escape).contains("unknown action kind") and not error_of(escape).contains(control_character()), "policy sanitizes unknown action kind")
             filesystem.remove_directory_tree(directory).ignore_error()
             return failures
         }
@@ -922,6 +949,10 @@ function main() -> integer {
     failures = failures + check(exit_code_of(permission_bad_owner) == 2 and error_of(permission_bad_owner).contains("invalid owner"), "permission invalid owner")
     let permission_bad_path = run_identity(["permission", "set", "relative", "--mode", "0644"])
     failures = failures + check(exit_code_of(permission_bad_path) == 2 and error_of(permission_bad_path).contains("invalid path"), "permission invalid path")
+    let permission_space_path = run_identity(["permission", "set", "/accounts/a b", "--mode", "0644"])
+    failures = failures + check(exit_code_of(permission_space_path) == 2 and error_of(permission_space_path).contains("invalid path"), "permission refuses a space path")
+    let permission_shell_path = run_identity(["permission", "set", "/accounts/a;id", "--mode", "0644"])
+    failures = failures + check(exit_code_of(permission_shell_path) == 2 and error_of(permission_shell_path).contains("invalid path"), "permission refuses a shell metacharacter path")
     let permission_dot_path = run_identity(["permission", "set", "/accounts/../etc", "--mode", "0644"])
     failures = failures + check(exit_code_of(permission_dot_path) == 2 and error_of(permission_dot_path).contains("invalid path"), "permission refuses dot-dot path")
     failures = failures + check_policy_cases()

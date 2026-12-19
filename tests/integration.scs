@@ -29,6 +29,10 @@ function fake_program() -> string {
     lines.append("if err_text != \"\" \{")
     lines.append("    io.write_standard_error_line(err_text)")
     lines.append("\}")
+    lines.append("let fail_program = environment.get_variable(\"IDENTITY_FAKE_FAIL_PROGRAM\").value_or(\"\")")
+    lines.append("if fail_program != \"\" and process.script_path().base_name() == fail_program \{")
+    lines.append("    process.exit_with_code(9)")
+    lines.append("\}")
     lines.append("let code_text = environment.get_variable(\"IDENTITY_FAKE_EXIT_CODE\").value_or(\"0\")")
     lines.append("process.exit_with_code(code_text.parse_integer().value_or(0))")
     return lines.join("\n") + "\n"
@@ -88,6 +92,17 @@ function run_identity_with_streams(arguments: list<string>, fake: path, log: pat
     overlay["IDENTITY_FAKE_EXIT_CODE"] = exit_code
     overlay["IDENTITY_FAKE_STDOUT"] = fake_stdout
     overlay["IDENTITY_FAKE_STDERR"] = fake_stderr
+    let request = process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment(overlay).with_timeout(120000)
+    return process.run(request)
+}
+
+function run_identity_with_failure(arguments: list<string>, fake: path, log: path, exit_code: string, fail_program: string) -> result<process_result, error> {
+    let base_path = environment.get_variable("PATH").value_or("")
+    let mutable overlay: map<string, string> = {}
+    overlay["PATH"] = "{fake}:{base_path}"
+    overlay["IDENTITY_FAKE_LOG"] = log.to_string()
+    overlay["IDENTITY_FAKE_EXIT_CODE"] = exit_code
+    overlay["IDENTITY_FAKE_FAIL_PROGRAM"] = fail_program
     let request = process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment(overlay).with_timeout(120000)
     return process.run(request)
 }
@@ -615,6 +630,38 @@ function main() -> integer {
         }
         error(failure) => {
             failures = failures + check(false, "policy apply run", failure.message)
+        }
+    }
+    failures = failures + check_dry_run(name = "policy apply dry-run", arguments = ["policy", "apply", policy_file.to_string(), "--apply", "--dry-run"], plan = "groupadd developers", fake = fake, log = fake / "policy-dry-run.log")
+    let policy_json_log = fake / "policy-apply-json.log"
+    let policy_apply_json = run_identity(arguments = ["policy", "apply", policy_file.to_string(), "--apply", "--json"], fake = fake, log = policy_json_log, exit_code = "0")
+    match policy_apply_json {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let commands = json_field_objects(fields, "commands")
+            failures = failures + check(completed.exit_code == 0 and json_field_integer(fields, "schema_version") == 1 and commands.length() == 3, "policy apply json result document", completed.standard_output)
+            failures = failures + check(commands.length() == 3 and json_field_boolean(commands[0], "applied") and json_field_integer(commands[0], "exit_code") == 0, "policy apply json per-command result", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy apply json run", failure.message)
+        }
+    }
+    failures = failures + check_dry_run(name = "permission dry-run", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply", "--dry-run"], plan = "chmod 0644 /accounts/alice", fake = fake, log = fake / "permission-dry-run.log")
+    failures = failures + check_exit_code(name = "permission exit code", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply"], expected_code = "7", fake = fake, log = fake / "permission-exit.log")
+    let policy_stop_file = fake / "policy-stop.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755"}]}""", policy_stop_file).ignore_error()
+    let policy_stop_log = fake / "policy-stop.log"
+    let policy_stop = run_identity_with_failure(arguments = ["policy", "apply", policy_stop_file.to_string(), "--apply", "--json"], fake = fake, log = policy_stop_log, exit_code = "0", fail_program = "chmod")
+    match policy_stop {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let commands = json_field_objects(fields, "commands")
+            let logged = arguments_logged(policy_stop_log)
+            failures = failures + check(completed.exit_code == 9 and logged.length() == 2 and logged[0] == "developers" and logged[1] == "0755 /accounts/alice", "policy stops on first failure", completed.standard_error.trim_whitespace())
+            failures = failures + check(commands.length() == 2 and json_field_integer(commands[0], "exit_code") == 0 and json_field_integer(commands[1], "exit_code") == 9, "policy failure json reports per-command status", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy stop run", failure.message)
         }
     }
     let stream_human_log = fake / "stream-human.log"

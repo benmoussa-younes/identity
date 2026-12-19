@@ -5,25 +5,7 @@
 import "./user.scs" as user
 
 public function path_valid(text: string) -> boolean {
-    if text.length() < 2 or not text.starts_with("/") or text.ends_with("/") or text.contains("//") {
-        return false
-    }
-    match text.matches("[\\p\{Cc\}\\p\{Cf\}]") {
-        ok(found) => {
-            if found {
-                return false
-            }
-        }
-        error(_) => {
-            return false
-        }
-    }
-    for part in text.split("/") {
-        if part == "." or part == ".." {
-            return false
-        }
-    }
-    return true
+    return user.path_valid(text)
 }
 
 public function mode_valid(text: string) -> boolean {

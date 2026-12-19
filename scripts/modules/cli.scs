@@ -232,10 +232,12 @@ public function print_commands(plans: list<CommandPlan>, parsed: cli_arguments) 
 }
 
 public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) -> unit {
+    for plan in plans {
+        ensure_trusted(plan.program)
+    }
     match output_of(parsed) {
         Output.human => {
             for plan in plans {
-                ensure_trusted(plan.program)
                 match process.run_inherit(process.request(plan.program, plan.arguments)) {
                     ok(exit_code) => {
                         if exit_code != 0 {
@@ -255,7 +257,6 @@ public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) ->
             let mutable last_code = 0
             for plan in plans {
                 if last_code == 0 {
-                    ensure_trusted(plan.program)
                     match process.run(process.request(plan.program, plan.arguments)) {
                         ok(completed) => {
                             if completed.standard_output != "" {
@@ -269,6 +270,15 @@ public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) ->
                         }
                         error(failure) => {
                             io.write_standard_error_line("identity: {failure.message}")
+                            let partial = ApplyDocument(schema_version = 1, commands = results)
+                            match json.encode(partial) {
+                                ok(text) => {
+                                    io.write_standard_output_line(text)
+                                }
+                                error(encode_failure) => {
+                                    io.write_standard_error_line("identity: {encode_failure.message}")
+                                }
+                            }
                             process.exit_with_code(2)
                         }
                     }

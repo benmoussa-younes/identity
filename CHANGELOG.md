@@ -27,8 +27,6 @@ Keep a Changelog; the project follows Semantic Versioning.
   and `--` are accepted before the command, or after it for compatibility.
 - `identity <domain>` and `identity <domain> --help` list the verbs under the
   domain; `identity version` is a command file with a generated `--help`.
-- Planned `permission set`, `policy plan` and `policy apply` commands have
-  generated synopses and refuse with an explicit not-implemented message.
 - `identity --apply --json` prints one applied result object with `program`,
   `arguments`, `exit_code` and `applied`, forwards tool output to standard
   error and returns the tool exit code; human `--apply` stays silent.

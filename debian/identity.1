@@ -274,13 +274,41 @@ as a
 .I commands
 document with
 .BR \-\-json .
+Supported action kinds are
+.BR "group create" ,
+.BR "group delete" ,
+.BR "group add" ,
+.BR "group remove" ,
+.BR "user create" ,
+.BR "user modify" ,
+.BR "user lock" ,
+.BR "user unlock" ,
+.BR "user delete
+and
+.BR "permission set" .
+Fields are
+.BR kind
+plus the action fields
+.BR name ,
+.BR user ,
+.BR group ,
+.BR path ,
+.BR mode ,
+.BR owner ,
+.BR shell ,
+.BR comment ,
+.BR home ,
+.BR groups
+and
+.BR purge_home ;
+unknown fields are refused.
 .TP
 .B policy apply \fIFILE\fR
 Read and validate the policy document, print the plan by default, and run the
 commands in order with
 .BR \-\-apply ,
-stopping at the first failure; JSON reports each applied command with its
-exit code.
+preflighting every tool before running any command and stopping at the first
+failure; JSON reports each applied command with its exit code.
 .PP
 Running
 .B identity
@@ -335,9 +363,8 @@ the exit status of the system command that ran.
 .TP
 .B 2
 Usage error: an unknown command, an invalid name, an invalid path, a repeated
-option, a missing or extra positional argument, a not-implemented planned
-command, or a system command that cannot be launched, or a plan that cannot
-be rendered.
+option, a missing or extra positional argument, an invalid policy, or a system
+command that cannot be launched, or a plan that cannot be rendered.
 .SH FILES
 .TP
 .I /usr/lib/identity/bin/identity
