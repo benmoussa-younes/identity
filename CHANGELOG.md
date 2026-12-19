@@ -3,6 +3,42 @@
 All notable changes to this project are documented here. The format follows
 Keep a Changelog; the project follows Semantic Versioning.
 
+## [Unreleased]
+
+### Added
+
+- `identity --help <command>` and `identity help <command>` route to the
+  command synopsis; global options `--apply`, `--dry-run`, `--json`, `--help`
+  and `--` are accepted before the command, or after it for compatibility.
+- `identity <domain>` and `identity <domain> --help` list the verbs under the
+  domain; `identity version` is a command file with a generated `--help`.
+- Planned `permission set`, `policy plan` and `policy apply` commands have
+  generated synopses and refuse with an explicit not-implemented message.
+- `identity --apply --json` prints one applied result object with `program`,
+  `arguments`, `exit_code` and `applied`, forwards tool output to standard
+  error and returns the tool exit code; human `--apply` stays silent.
+- Unit and integration tests cover every command and option matrix cell, the
+  installed launcher and a copied Debian package tree.
+
+### Changed
+
+- Synopsis, usage, generated help, `describe` and the man page share one
+  surface and order: global options first, specific options last.
+- Create commands keep strict names; delete, group add, group delete and
+  `--groups` members accept existing system-style names with uppercase, dots
+  and a trailing dollar.
+- Shell paths reject trailing slashes, empty segments, `.` and `..` segments;
+  empty `--groups` segments are refused instead of dropped.
+- `trusted_location` is public and unit-tested; applied commands pass the
+  program and arguments to the machine result.
+
+### Fixed
+
+- `help` and `--help` refuse an unknown target or extra token instead of
+  ignoring them.
+- `describe` empty filter, generated command help, usage text and the man page
+  agree with the catalogue; command help lists generated `--help` options.
+
 ## [0.2.0](https://github.com/benmoussa-younes/identity/compare/0.1.3...0.2.0) - 2026-12-12
 
 ### Added
