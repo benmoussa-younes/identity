@@ -34,59 +34,6 @@ function fake_program() -> string {
     return lines.join("\n") + "\n"
 }
 
-function getent_program() -> string {
-    let mutable lines: list<string> = []
-    lines.append("#!/usr/bin/env -S scripts run")
-    lines.append("let arguments = process.arguments()")
-    lines.append("let scope = arguments[0]")
-    lines.append("let mutable name = \"\"")
-    lines.append("if arguments.length() >= 2 \{")
-    lines.append("    name = arguments[1]")
-    lines.append("\}")
-    lines.append("if scope == \"passwd\" and arguments.length() == 1 \{")
-    lines.append("    io.write_standard_output_line(\"alice:x:1000:1000:Alice:/accounts/alice:/bin/bash\")")
-    lines.append("    io.write_standard_output_line(\"root:x:0:0:root:/root:/bin/bash\")")
-    lines.append("    process.exit_with_code(0)")
-    lines.append("\}")
-    lines.append("if scope == \"passwd\" and arguments.length() == 2 \{")
-    lines.append("    if name == \"alice\" \{")
-    lines.append("        io.write_standard_output_line(\"alice:x:1000:1000:Alice:/accounts/alice:/bin/bash\")")
-    lines.append("        process.exit_with_code(0)")
-    lines.append("    \}")
-    lines.append("    if name == \"root\" \{")
-    lines.append("        io.write_standard_output_line(\"root:x:0:0:root:/root:/bin/bash\")")
-    lines.append("        process.exit_with_code(0)")
-    lines.append("    \}")
-    lines.append("    if name == \"broken\" \{")
-    lines.append("        io.write_standard_output_line(\"broken:x:notanumber:0:Broken:/accounts/broken:/bin/sh\")")
-    lines.append("        process.exit_with_code(0)")
-    lines.append("    \}")
-    lines.append("    process.exit_with_code(2)")
-    lines.append("\}")
-    lines.append("if scope == \"group\" and arguments.length() == 1 \{")
-    lines.append("    io.write_standard_output_line(\"developers:x:2000:bob,alice\")")
-    lines.append("    io.write_standard_output_line(\"root:x:0:\")")
-    lines.append("    process.exit_with_code(0)")
-    lines.append("\}")
-    lines.append("if scope == \"group\" and arguments.length() == 2 \{")
-    lines.append("    if name == \"developers\" \{")
-    lines.append("        io.write_standard_output_line(\"developers:x:2000:bob,alice\")")
-    lines.append("        process.exit_with_code(0)")
-    lines.append("    \}")
-    lines.append("    if name == \"root\" \{")
-    lines.append("        io.write_standard_output_line(\"root:x:0:\")")
-    lines.append("        process.exit_with_code(0)")
-    lines.append("    \}")
-    lines.append("    if name == \"broken\" \{")
-    lines.append("        io.write_standard_output_line(\"broken:x:notanumber:alice\")")
-    lines.append("        process.exit_with_code(0)")
-    lines.append("    \}")
-    lines.append("    process.exit_with_code(2)")
-    lines.append("\}")
-    lines.append("process.exit_with_code(2)")
-    return lines.join("\n") + "\n"
-}
-
 function install_fake(program: path, source: string) -> integer {
     match filesystem.write_file_overwrite(source, program) {
         ok(_) => {
@@ -101,6 +48,24 @@ function install_fake(program: path, source: string) -> integer {
         }
         error(failure) => {
             return check(false, "fake write {program}", failure.message)
+        }
+    }
+}
+
+function install_fixture(program: path, source: path) -> integer {
+    match filesystem.copy_file_overwrite(source_path = source, destination_path = program) {
+        ok(_) => {
+            match filesystem.set_permissions(program, 0o755) {
+                ok(_) => {
+                    return 0
+                }
+                error(failure) => {
+                    return check(false, "fixture permissions {program}", failure.message)
+                }
+            }
+        }
+        error(failure) => {
+            return check(false, "fixture copy {program}", failure.message)
         }
     }
 }
@@ -352,7 +317,7 @@ function main() -> integer {
     failures = failures + install_fake(fake / "groupadd", source)
     failures = failures + install_fake(fake / "gpasswd", source)
     failures = failures + install_fake(fake / "groupdel", source)
-    failures = failures + install_fake(fake / "getent", getent_program())
+    failures = failures + install_fixture(program = fake / "getent", source = root_path() / "tests" / "fixtures" / "getent.scs")
 
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply.log")
     failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = true, fake = fake, log = fake / "user-create-apply-json.log")

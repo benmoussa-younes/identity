@@ -1,0 +1,54 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let arguments = process.arguments()
+if arguments.length() == 0 {
+    process.exit_with_code(2)
+}
+let scope = arguments[0]
+let mutable name = ""
+if arguments.length() >= 2 {
+    name = arguments[1]
+}
+if scope == "passwd" and arguments.length() == 1 {
+    io.write_standard_output_line("alice:x:1000:1000:Alice:/accounts/alice:/bin/bash")
+    io.write_standard_output_line("root:x:0:0:root:/root:/bin/bash")
+    process.exit_with_code(0)
+}
+if scope == "passwd" and arguments.length() == 2 {
+    if name == "alice" {
+        io.write_standard_output_line("alice:x:1000:1000:Alice:/accounts/alice:/bin/bash")
+        process.exit_with_code(0)
+    }
+    if name == "root" {
+        io.write_standard_output_line("root:x:0:0:root:/root:/bin/bash")
+        process.exit_with_code(0)
+    }
+    if name == "broken" {
+        io.write_standard_output_line("broken:x:notanumber:0:Broken:/accounts/broken:/bin/sh")
+        process.exit_with_code(0)
+    }
+    process.exit_with_code(2)
+}
+if scope == "group" and arguments.length() == 1 {
+    io.write_standard_output_line("developers:x:2000:bob,alice")
+    io.write_standard_output_line("root:x:0:")
+    process.exit_with_code(0)
+}
+if scope == "group" and arguments.length() == 2 {
+    if name == "developers" {
+        io.write_standard_output_line("developers:x:2000:bob,alice")
+        process.exit_with_code(0)
+    }
+    if name == "root" {
+        io.write_standard_output_line("root:x:0:")
+        process.exit_with_code(0)
+    }
+    if name == "broken" {
+        io.write_standard_output_line("broken:x:notanumber:alice")
+        process.exit_with_code(0)
+    }
+    process.exit_with_code(2)
+}
+process.exit_with_code(2)
