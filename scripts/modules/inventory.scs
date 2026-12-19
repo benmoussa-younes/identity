@@ -54,6 +54,9 @@ function parse_user_line(line: string) -> result<UserEntry, string> {
         ok(uid) => {
             match fields[3].parse_integer() {
                 ok(gid) => {
+                    if uid < 0 or gid < 0 {
+                        return error("cannot parse getent passwd output")
+                    }
                     return ok(UserEntry(name = fields[0], uid = uid, gid = gid, gecos = fields[4], home = fields[5], shell = fields[6]))
                 }
                 error(_) => {
@@ -74,6 +77,9 @@ function parse_group_line(line: string) -> result<GroupEntry, string> {
     }
     match fields[2].parse_integer() {
         ok(gid) => {
+            if gid < 0 {
+                return error("cannot parse getent group output")
+            }
             let mutable members: list<string> = []
             if fields[3] != "" {
                 for member in fields[3].split(",") {

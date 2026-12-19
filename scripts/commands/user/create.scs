@@ -44,6 +44,14 @@ if command_line.apply_requested(parsed) {
         }
         none => {}
     }
+    for member in groups {
+        match inventory.missing_group_failure(member) {
+            some(failure) => {
+                command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
+            }
+            none => {}
+        }
+    }
     command_line.run_program(program = "useradd", arguments = creation_arguments, parsed = parsed)
 }
 command_line.print_plan("useradd", creation_arguments, parsed)

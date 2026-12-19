@@ -8,6 +8,20 @@ import "../../modules/inventory.scs" as inventory
 import "../../modules/permission.scs" as permission
 import "../../modules/policy.scs" as policy
 
+function useradd_groups(row: list<string>) -> list<string> {
+    let mutable result: list<string> = []
+    let mutable index = 1
+    while index < row.length() - 1 {
+        if row[index] == "--groups" and index + 1 < row.length() - 1 {
+            for member in row[index + 1].split(",") {
+                result.append(member)
+            }
+        }
+        index = index + 1
+    }
+    return result
+}
+
 function declared_effects() -> list<run_request> {
     return [
         process.request("useradd", []),
@@ -92,6 +106,26 @@ if command_line.apply_requested(parsed) {
                             problem_code = "already_exists"
                             problem_field = "name"
                             problem_message = "user already exists: {target}"
+                        }
+                        for member in useradd_groups(row) {
+                            if not problem {
+                                match inventory.known_group(name = member, known = group_state) {
+                                    ok(group_exists) => {
+                                        if not group_exists {
+                                            problem = true
+                                            problem_code = "not_found"
+                                            problem_field = "group"
+                                            problem_message = "group not found: {member}"
+                                        }
+                                    }
+                                    error(failure) => {
+                                        problem = true
+                                        problem_code = failure.code
+                                        problem_field = failure.field
+                                        problem_message = failure.message
+                                    }
+                                }
+                            }
                         }
                         if not problem {
                             user_state[target] = true

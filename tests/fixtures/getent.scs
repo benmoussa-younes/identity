@@ -29,6 +29,10 @@ if scope == "passwd" and arguments.length() == 2 {
         io.write_standard_output_line("broken:x:notanumber:0:Broken:/accounts/broken:/bin/sh")
         process.exit_with_code(0)
     }
+    if name == "negative" {
+        io.write_standard_output_line("negative:x:-1:0:Negative:/accounts/negative:/bin/sh")
+        process.exit_with_code(0)
+    }
     process.exit_with_code(2)
 }
 if scope == "group" and arguments.length() == 1 {
@@ -47,6 +51,10 @@ if scope == "group" and arguments.length() == 2 {
     }
     if name == "broken" {
         io.write_standard_output_line("broken:x:notanumber:alice")
+        process.exit_with_code(0)
+    }
+    if name == "negative" {
+        io.write_standard_output_line("negative:x:-1:alice")
         process.exit_with_code(0)
     }
     process.exit_with_code(2)

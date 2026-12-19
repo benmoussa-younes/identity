@@ -553,6 +553,24 @@ function main() -> integer {
             failures = failures + check(false, "missing group run", failure.message)
         }
     }
+    let read_negative_user = run_identity(arguments = ["user", "show", "negative"], fake = fake, log = fake / "read-negative-user.log", exit_code = "0")
+    match read_negative_user {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_output == "" and completed.standard_error.contains("cannot parse getent passwd output"), "user show refuses negative uid", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "negative user run", failure.message)
+        }
+    }
+    let read_negative_group = run_identity(arguments = ["group", "show", "negative"], fake = fake, log = fake / "read-negative-group.log", exit_code = "0")
+    match read_negative_group {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_output == "" and completed.standard_error.contains("cannot parse getent group output"), "group show refuses negative gid", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "negative group run", failure.message)
+        }
+    }
     let read_broken_user = run_identity(arguments = ["user", "show", "broken"], fake = fake, log = fake / "read-broken-user.log", exit_code = "0")
     match read_broken_user {
         ok(completed) => {
@@ -624,6 +642,15 @@ function main() -> integer {
         }
         error(failure) => {
             failures = failures + check(false, "group delete missing run", failure.message)
+        }
+    }
+    let user_create_missing_group = run_identity(arguments = ["user", "create", "newuser", "--groups", "ghost", "--apply", "--json"], fake = fake, log = fake / "user-create-missing-group.log", exit_code = "0")
+    match user_create_missing_group {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"not_found\"") and completed.standard_error.contains("\"field\":\"group\"") and completed.standard_error.contains("group not found: ghost") and not filesystem.path_exists(fake / "user-create-missing-group.log"), "user create prechecks group members", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "user create missing group run", failure.message)
         }
     }
     let user_conflict = run_identity(arguments = ["user", "create", "alice", "--apply"], fake = fake, log = fake / "user-conflict.log", exit_code = "0")
@@ -986,19 +1013,59 @@ function main() -> integer {
             failures = failures + check(false, "dirty inverse rollback run", failure.message)
         }
     }
+    let permission_target = fake / "permission-target"
+    filesystem.write_file_overwrite("target\n", permission_target).ignore_error()
     let permission_log = fake / "permission-apply.log"
-    let permission_apply = run_identity(arguments = ["permission", "set", "/accounts/alice", "--mode", "0755", "--owner", "alice", "--group", "developers", "--apply"], fake = fake, log = permission_log, exit_code = "0")
+    let permission_apply = run_identity(arguments = ["permission", "set", permission_target.to_string(), "--mode", "0755", "--owner", "alice", "--group", "developers", "--apply"], fake = fake, log = permission_log, exit_code = "0")
     match permission_apply {
         ok(completed) => {
             let logged = arguments_logged(permission_log)
-            failures = failures + check(completed.exit_code == 0 and completed.standard_output == "" and logged.length() == 2 and logged[0] == "alice:developers /accounts/alice" and logged[1] == "0755 /accounts/alice", "permission apply runs chown then chmod", completed.standard_error.trim_whitespace())
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output == "" and logged.length() == 2 and logged[0] == "alice:developers {permission_target.to_string()}" and logged[1] == "0755 {permission_target.to_string()}", "permission apply runs chown then chmod", completed.standard_error.trim_whitespace())
         }
         error(failure) => {
             failures = failures + check(false, "permission apply run", failure.message)
         }
     }
+    let permission_missing_path = run_identity(arguments = ["permission", "set", "/accounts/missing", "--mode", "0644", "--apply", "--json"], fake = fake, log = fake / "permission-missing-path.log", exit_code = "0")
+    match permission_missing_path {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"not_found\"") and completed.standard_error.contains("\"field\":\"path\"") and completed.standard_error.contains("path not found: /accounts/missing") and not filesystem.path_exists(fake / "permission-missing-path.log"), "permission apply prechecks path existence", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission missing path run", failure.message)
+        }
+    }
+    let permission_missing_owner = run_identity(arguments = ["permission", "set", permission_target.to_string(), "--owner", "ghost", "--apply", "--json"], fake = fake, log = fake / "permission-missing-owner.log", exit_code = "0")
+    match permission_missing_owner {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"not_found\"") and completed.standard_error.contains("\"field\":\"owner\"") and completed.standard_error.contains("owner not found: ghost") and not filesystem.path_exists(fake / "permission-missing-owner.log"), "permission apply prechecks named owner", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission missing owner run", failure.message)
+        }
+    }
+    let permission_missing_group = run_identity(arguments = ["permission", "set", permission_target.to_string(), "--group", "ghost", "--apply", "--json"], fake = fake, log = fake / "permission-missing-group.log", exit_code = "0")
+    match permission_missing_group {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"not_found\"") and completed.standard_error.contains("\"field\":\"group\"") and completed.standard_error.contains("group not found: ghost") and not filesystem.path_exists(fake / "permission-missing-group.log"), "permission apply prechecks named group", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission missing group run", failure.message)
+        }
+    }
+    let permission_link = fake / "permission-link"
+    filesystem.make_symbolic_link(target_path = permission_target, link_path = permission_link).ignore_error()
+    let permission_symlink = run_identity(arguments = ["permission", "set", permission_link.to_string(), "--mode", "0644", "--apply", "--json"], fake = fake, log = fake / "permission-symlink.log", exit_code = "0")
+    match permission_symlink {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"invalid_value\"") and completed.standard_error.contains("\"field\":\"path\"") and completed.standard_error.contains("path is a symbolic link") and not filesystem.path_exists(fake / "permission-symlink.log"), "permission apply refuses a symbolic link", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission symlink run", failure.message)
+        }
+    }
     let permission_json_log = fake / "permission-apply-json.log"
-    let permission_json_apply = run_identity(arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply", "--json"], fake = fake, log = permission_json_log, exit_code = "0")
+    let permission_json_apply = run_identity(arguments = ["permission", "set", permission_target.to_string(), "--mode", "0644", "--apply", "--json"], fake = fake, log = permission_json_log, exit_code = "0")
     match permission_json_apply {
         ok(completed) => {
             failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"schema_version\":1") and completed.standard_output.contains("\"applied\":true") and completed.standard_output.contains("\"program\":\"chmod\""), "permission apply json result", completed.standard_output)
@@ -1032,6 +1099,31 @@ function main() -> integer {
         }
         error(failure) => {
             failures = failures + check(false, "policy apply json run", failure.message)
+        }
+    }
+    let missing_group_policy = fake / "policy-missing-group.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user create","name":"newuser","groups":["ghost"]}]}""", missing_group_policy).ignore_error()
+    let missing_group_log = fake / "policy-missing-group.log"
+    let missing_group_outcome = run_identity(arguments = ["policy", "apply", missing_group_policy.to_string(), "--apply", "--json"], fake = fake, log = missing_group_log, exit_code = "0")
+    match missing_group_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"not_found\"") and completed.standard_error.contains("\"field\":\"group\"") and completed.standard_error.contains("group not found: ghost") and not filesystem.path_exists(missing_group_log), "policy apply prechecks user create group members", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy missing group run", failure.message)
+        }
+    }
+    let existing_group_policy = fake / "policy-existing-group.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user create","name":"newuser","groups":["developers"]}]}""", existing_group_policy).ignore_error()
+    let existing_group_log = fake / "policy-existing-group.log"
+    let existing_group_outcome = run_identity(arguments = ["policy", "apply", existing_group_policy.to_string(), "--apply"], fake = fake, log = existing_group_log, exit_code = "0")
+    match existing_group_outcome {
+        ok(completed) => {
+            let logged = arguments_logged(existing_group_log)
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 1 and logged[0] == "--create-home --shell /bin/bash --groups developers newuser", "policy apply accepts an existing user create group", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy existing group run", failure.message)
         }
     }
     let order_group_policy = fake / "policy-order-group.json"
@@ -1079,7 +1171,7 @@ function main() -> integer {
             failures = failures + check(false, "policy order delete run", failure.message)
         }
     }
-    failures = failures + check_exit_code(name = "permission exit code", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply"], expected_code = "7", fake = fake, log = fake / "permission-exit.log")
+    failures = failures + check_exit_code(name = "permission exit code", arguments = ["permission", "set", permission_target.to_string(), "--mode", "0644", "--apply"], expected_code = "7", fake = fake, log = fake / "permission-exit.log")
     let policy_stop_file = fake / "policy-stop.json"
     filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"permission set","path":"/accounts/alice","mode":"0755"},{"kind":"group delete","name":"developers"}]}""", policy_stop_file).ignore_error()
     let policy_stop_log = fake / "policy-stop.log"
@@ -1097,13 +1189,13 @@ function main() -> integer {
         }
     }
     let permission_stop_log = fake / "permission-stop.log"
-    let permission_stop = run_identity_with_failure(arguments = ["permission", "set", "/accounts/alice", "--owner", "alice", "--mode", "0755", "--apply", "--json"], fake = fake, log = permission_stop_log, exit_code = "0", fail_program = "chown")
+    let permission_stop = run_identity_with_failure(arguments = ["permission", "set", permission_target.to_string(), "--owner", "alice", "--mode", "0755", "--apply", "--json"], fake = fake, log = permission_stop_log, exit_code = "0", fail_program = "chown")
     match permission_stop {
         ok(completed) => {
             let fields = decode_map(completed.standard_output)
             let commands = json_field_objects(fields, "commands")
             let logged = arguments_logged(permission_stop_log)
-            failures = failures + check(completed.exit_code == 9 and logged.length() == 1 and logged[0] == "alice /accounts/alice", "permission stops on chown failure before chmod", completed.standard_error.trim_whitespace())
+            failures = failures + check(completed.exit_code == 9 and logged.length() == 1 and logged[0] == "alice {permission_target.to_string()}", "permission stops on chown failure before chmod", completed.standard_error.trim_whitespace())
             failures = failures + check(commands.length() == 1 and json_field_integer(commands[0], "exit_code") == 9, "permission failure json reports per-command status", completed.standard_output)
         }
         error(failure) => {
