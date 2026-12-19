@@ -371,7 +371,7 @@ object carrying
 .I field
 and
 .I message .
-    A structured error is also emitted for parser and entry failures when
+A structured error is also emitted for parser and entry failures when
 \-\-json is present.
 .TP
 .B \-\-help
@@ -405,6 +405,10 @@ One file per command.
 .I /usr/lib/identity/modules/
 The shared code.
 .SH ENVIRONMENT
+.TP
+.B IDENTITY_AUDIT_LOG
+Append one advisory JSON line per applied command to this path; caller
+controlled, no actor or timestamp.
 .TP
 .B PATH
 Where the system tools are found.

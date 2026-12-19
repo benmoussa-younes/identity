@@ -62,7 +62,7 @@ function display_argument(text: string) -> string {
         }
         error(_) => {}
     }
-    return json.encode(text).value_or("\"?\"")
+    return "'" + text.replace("'", "'\\''") + "'"
 }
 
 function display_arguments(arguments: list<string>) -> string {
@@ -146,6 +146,9 @@ function error_code(message: string) -> string {
 }
 
 function error_field(message: string) -> string {
+    if message.contains("--confirm") {
+        return "confirm"
+    }
     if message.contains("user name") {
         return "name"
     }

@@ -38,6 +38,12 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ### Changed
 
+- Safety prechecks on `--apply`: NSS existence for user/group mutations, name
+  conflict refusal for user/group create, `--confirm` for irreversible
+  `user delete --purge-home`, and a `pgrep` running-process check before
+  `user delete`. Resolved trusted paths are executed, policy reads are bounded
+  at 1 MiB, and `IDENTITY_AUDIT_LOG` appends advisory JSON lines.
+
 - Synopsis, usage, generated help, `describe` and the man page share one
   surface and order: global options first, specific options last.
 - Create commands keep strict names; delete, group add, group delete and

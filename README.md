@@ -15,6 +15,7 @@ before anything changes.
 - A name, a shell path and an option are validated before the command is
   rendered; a bad input exits 2 and prints nothing to apply. With `--json` a
   refusal is one structured error document on standard error.
+- `IDENTITY_AUDIT_LOG` appends one advisory JSON line per applied command.
 - `identity describe` prints the command catalogue as one JSON document, and
   `identity describe user create` narrows it to one command.
 

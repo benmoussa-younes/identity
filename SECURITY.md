@@ -32,9 +32,15 @@ integration tests use a fake `PATH` deliberately; that is a test facility, not
 a user configuration.
 
 With `--apply` as root, the tool is resolved first and refused unless it lives
-in `/usr/sbin`, `/usr/bin`, `/sbin` or `/bin`. The tool is resolved again at
-launch, because the request target stays literal; a writable directory earlier
-in `PATH` leaves that window, so `secure_path` remains the mitigation.
+in `/usr/sbin`, `/usr/bin`, `/sbin` or `/bin`. The resolved absolute path is
+executed for mutating tools and for `getent` and `pgrep`, closing that launch
+window; `secure_path` remains recommended. Prechecks: user/group existence,
+name conflicts on create, `--confirm` for irreversible `--purge-home`, and a
+`pgrep` running-process check before `user delete`.
+
+`IDENTITY_AUDIT_LOG`, when set, appends one advisory JSON line per applied
+command; it is caller-controlled, has no actor/timestamp and no tamper
+protection, and write errors are ignored. It is not an authorization record.
 
 ## Command dispatch
 

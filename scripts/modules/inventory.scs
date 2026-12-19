@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "./cli.scs" as command_line
+
 public record UserEntry {
     name: string,
     uid: integer,
@@ -83,7 +85,8 @@ function parse_group_line(line: string) -> result<GroupEntry, string> {
 }
 
 public function lookup_user(name: string) -> result<UserEntry, string> {
-    match process.run(process.request("getent", ["passwd", name])) {
+    let program = command_line.resolve_program("getent")
+    match process.run(process.request(program, ["passwd", name])) {
         ok(completed) => {
             if completed.exit_code == 2 {
                 return error("user not found: {name}")
@@ -106,7 +109,8 @@ public function lookup_user(name: string) -> result<UserEntry, string> {
 }
 
 public function user_entries() -> result<list<UserEntry>, string> {
-    match process.run(process.request("getent", ["passwd"])) {
+    let program = command_line.resolve_program("getent")
+    match process.run(process.request(program, ["passwd"])) {
         ok(completed) => {
             if completed.exit_code != 0 {
                 return error("getent passwd failed")
@@ -134,7 +138,8 @@ public function user_entries() -> result<list<UserEntry>, string> {
 }
 
 public function lookup_group(name: string) -> result<GroupEntry, string> {
-    match process.run(process.request("getent", ["group", name])) {
+    let program = command_line.resolve_program("getent")
+    match process.run(process.request(program, ["group", name])) {
         ok(completed) => {
             if completed.exit_code == 2 {
                 return error("group not found: {name}")
@@ -157,7 +162,8 @@ public function lookup_group(name: string) -> result<GroupEntry, string> {
 }
 
 public function group_entries() -> result<list<GroupEntry>, string> {
-    match process.run(process.request("getent", ["group"])) {
+    let program = command_line.resolve_program("getent")
+    match process.run(process.request(program, ["group"])) {
         ok(completed) => {
             if completed.exit_code != 0 {
                 return error("getent group failed")

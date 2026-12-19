@@ -306,7 +306,7 @@ function field_allowed(kind: string, field: string) -> boolean {
         return field == "name"
     }
     if kind == "user delete" {
-        return field == "name" or field == "purge_home"
+        return field == "name" or field == "purge_home" or field == "confirm"
     }
     if kind == "permission set" {
         return field == "path" or field == "mode" or field == "owner" or field == "group"
@@ -442,6 +442,17 @@ function parse_action(value: json_value) -> result<list<list<string>>, string> {
                     error(message) => {
                         return error(message)
                     }
+                }
+                let confirmed = match optional_boolean(fields = fields, name = "confirm") {
+                    ok(flag) => {
+                        flag
+                    }
+                    error(message) => {
+                        return error(message)
+                    }
+                }
+                if purge_home and not confirmed {
+                    return error("user delete --purge-home needs confirm")
                 }
                 return ok([row("userdel", user.deletion_arguments(name = name, purge_home = purge_home))])
             }
