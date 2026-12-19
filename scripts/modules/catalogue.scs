@@ -151,8 +151,8 @@ public function permission_set_definition() -> cli_definition {
 
 public function policy_plan_definition() -> cli_definition {
     return cli.definition(
-        "identity policy plan FILE",
-        [],
+        "identity [--json] policy plan FILE",
+        [cli.option("json", "boolean", false, [])],
         [cli.positional("file", "path", true, [])]
     )
 }
@@ -182,9 +182,9 @@ function entries() -> list<Entry> {
         Entry(name = "group list", planned = false, definition = group_list_definition()),
         Entry(name = "group remove", planned = false, definition = group_remove_definition()),
         Entry(name = "group show", planned = false, definition = group_show_definition()),
-        Entry(name = "permission set", planned = true, definition = permission_set_definition()),
-        Entry(name = "policy plan", planned = true, definition = policy_plan_definition()),
-        Entry(name = "policy apply", planned = true, definition = policy_apply_definition())
+        Entry(name = "permission set", planned = false, definition = permission_set_definition()),
+        Entry(name = "policy plan", planned = false, definition = policy_plan_definition()),
+        Entry(name = "policy apply", planned = false, definition = policy_apply_definition())
     ]
 }
 

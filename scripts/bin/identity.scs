@@ -39,9 +39,9 @@ function usage(to_error: boolean) -> unit {
     usage_line("  identity [--json] group list", to_error)
     usage_line("  identity [--apply] [--dry-run] [--json] group remove USER GROUP", to_error)
     usage_line("  identity [--json] group show NAME", to_error)
-    usage_line("  identity [--apply] [--dry-run] [--json] permission set PATH [--mode MODE] [--owner USER] [--group GROUP] (planned)", to_error)
-    usage_line("  identity policy plan FILE (planned)", to_error)
-    usage_line("  identity [--apply] [--dry-run] [--json] policy apply FILE (planned)", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] permission set PATH [--mode MODE] [--owner USER] [--group GROUP]", to_error)
+    usage_line("  identity [--json] policy plan FILE", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] policy apply FILE", to_error)
 }
 
 function sanitized(text: string) -> string {

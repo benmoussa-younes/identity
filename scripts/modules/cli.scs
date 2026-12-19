@@ -14,6 +14,23 @@ public record AppliedResult {
     applied: boolean
 }
 
+public record CommandResult {
+    program: string,
+    arguments: list<string>,
+    exit_code: integer,
+    applied: boolean
+}
+
+public record PlanDocument {
+    schema_version: integer,
+    commands: list<CommandPlan>
+}
+
+public record ApplyDocument {
+    schema_version: integer,
+    commands: list<CommandResult>
+}
+
 public enum Mode {
     plan,
     apply
@@ -172,6 +189,104 @@ public function ensure_trusted(name: string) -> unit {
 public function trusted_location(program_path: string) -> boolean {
     let directory = program_path.to_path().parent().to_string()
     return directory == "/usr/sbin" or directory == "/usr/bin" or directory == "/sbin" or directory == "/bin"
+}
+
+public function plans_from_rows(rows: list<list<string>>) -> list<CommandPlan> {
+    let mutable plans: list<CommandPlan> = []
+    for row in rows {
+        if row.length() >= 1 {
+            let mutable arguments: list<string> = []
+            let mutable index = 1
+            while index < row.length() {
+                arguments.append(row[index])
+                index = index + 1
+            }
+            plans.append(CommandPlan(program = row[0], arguments = arguments))
+        }
+    }
+    return plans
+}
+
+public function print_commands(plans: list<CommandPlan>, parsed: cli_arguments) -> unit {
+    match output_of(parsed) {
+        Output.machine => {
+            let document = PlanDocument(schema_version = 1, commands = plans)
+            match json.encode(document) {
+                ok(text) => {
+                    io.write_standard_output_line(text)
+                    process.exit_with_code(0)
+                }
+                error(failure) => {
+                    io.write_standard_error_line("identity: {failure.message}")
+                    process.exit_with_code(2)
+                }
+            }
+        }
+        Output.human => {
+            for plan in plans {
+                io.write_standard_output_line("{plan.program} {plan.arguments.join(" ")}")
+            }
+            process.exit_with_code(0)
+        }
+    }
+}
+
+public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) -> unit {
+    match output_of(parsed) {
+        Output.human => {
+            for plan in plans {
+                ensure_trusted(plan.program)
+                match process.run_inherit(process.request(plan.program, plan.arguments)) {
+                    ok(exit_code) => {
+                        if exit_code != 0 {
+                            process.exit_with_code(exit_code)
+                        }
+                    }
+                    error(failure) => {
+                        io.write_standard_error_line("identity: {failure.message}")
+                        process.exit_with_code(2)
+                    }
+                }
+            }
+            process.exit_with_code(0)
+        }
+        Output.machine => {
+            let mutable results: list<CommandResult> = []
+            let mutable last_code = 0
+            for plan in plans {
+                if last_code == 0 {
+                    ensure_trusted(plan.program)
+                    match process.run(process.request(plan.program, plan.arguments)) {
+                        ok(completed) => {
+                            if completed.standard_output != "" {
+                                io.write_standard_error(completed.standard_output)
+                            }
+                            if completed.standard_error != "" {
+                                io.write_standard_error(completed.standard_error)
+                            }
+                            results.append(CommandResult(program = plan.program, arguments = plan.arguments, exit_code = completed.exit_code, applied = true))
+                            last_code = completed.exit_code
+                        }
+                        error(failure) => {
+                            io.write_standard_error_line("identity: {failure.message}")
+                            process.exit_with_code(2)
+                        }
+                    }
+                }
+            }
+            let document = ApplyDocument(schema_version = 1, commands = results)
+            match json.encode(document) {
+                ok(text) => {
+                    io.write_standard_output_line(text)
+                }
+                error(failure) => {
+                    io.write_standard_error_line("identity: {failure.message}")
+                    process.exit_with_code(2)
+                }
+            }
+            process.exit_with_code(last_code)
+        }
+    }
 }
 
 public function print_plan(program: string, arguments: list<string>, parsed: cli_arguments) -> unit {

@@ -318,6 +318,8 @@ function main() -> integer {
     failures = failures + install_fake(fake / "gpasswd", source)
     failures = failures + install_fake(fake / "groupdel", source)
     failures = failures + install_fake(fake / "usermod", source)
+    failures = failures + install_fake(fake / "chmod", source)
+    failures = failures + install_fake(fake / "chown", source)
     failures = failures + install_fixture(program = fake / "getent", source = root_path() / "tests" / "fixtures" / "getent.scs")
 
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply.log")
@@ -581,6 +583,40 @@ function main() -> integer {
         }
     }
 
+    let permission_log = fake / "permission-apply.log"
+    let permission_apply = run_identity(arguments = ["permission", "set", "/accounts/alice", "--mode", "0755", "--owner", "alice", "--group", "developers", "--apply"], fake = fake, log = permission_log, exit_code = "0")
+    match permission_apply {
+        ok(completed) => {
+            let logged = arguments_logged(permission_log)
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output == "" and logged.length() == 2 and logged[0] == "alice:developers /accounts/alice" and logged[1] == "0755 /accounts/alice", "permission apply runs chown then chmod", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission apply run", failure.message)
+        }
+    }
+    let permission_json_log = fake / "permission-apply-json.log"
+    let permission_json_apply = run_identity(arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply", "--json"], fake = fake, log = permission_json_log, exit_code = "0")
+    match permission_json_apply {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"schema_version\":1") and completed.standard_output.contains("\"applied\":true") and completed.standard_output.contains("\"program\":\"chmod\""), "permission apply json result", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission json apply run", failure.message)
+        }
+    }
+    let policy_file = fake / "policy.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755","owner":"alice"}]}""", policy_file).ignore_error()
+    let policy_log = fake / "policy-apply.log"
+    let policy_apply = run_identity(arguments = ["policy", "apply", policy_file.to_string(), "--apply"], fake = fake, log = policy_log, exit_code = "0")
+    match policy_apply {
+        ok(completed) => {
+            let logged = arguments_logged(policy_log)
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 3 and logged[0] == "developers" and logged[1] == "alice /accounts/alice" and logged[2] == "0755 /accounts/alice", "policy apply runs commands in order", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy apply run", failure.message)
+        }
+    }
     let stream_human_log = fake / "stream-human.log"
     let stream_human = run_identity_with_streams(arguments = ["user", "create", "alice", "--apply"], fake = fake, log = stream_human_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
     match stream_human {
@@ -637,7 +673,7 @@ function main() -> integer {
     let installed_describe_outcome = process.run(process.request("identity", ["describe"]).with_environment({"PATH": installed_path}).with_timeout(120000))
     match installed_describe_outcome {
         ok(completed) => {
-            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"name\":\"user create\"") and completed.standard_output.contains("\"planned\":true"), "install runs describe", completed.standard_output)
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"name\":\"user create\"") and completed.standard_output.contains("\"name\":\"permission set\""), "install runs describe", completed.standard_output)
         }
         error(failure) => {
             failures = failures + check(false, "install describe", failure.message)
@@ -764,7 +800,7 @@ function main() -> integer {
     let package_describe = process.run(process.request(package_entry.to_string(), ["describe"]).with_environment({"PATH": base_path}).with_timeout(120000))
     match package_describe {
         ok(completed) => {
-            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"name\":\"permission set\"") and completed.standard_output.contains("\"planned\":true"), "package tree runs describe", completed.standard_error.trim_whitespace())
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"name\":\"permission set\"") and completed.standard_output.contains("\"name\":\"policy apply\""), "package tree runs describe", completed.standard_error.trim_whitespace())
         }
         error(failure) => {
             failures = failures + check(false, "package describe", failure.message)
@@ -779,13 +815,13 @@ function main() -> integer {
             failures = failures + check(false, "package render", failure.message)
         }
     }
-    let package_planned = process.run(process.request(package_entry.to_string(), ["policy", "plan", "/tmp/x"]).with_environment({"PATH": base_path}).with_timeout(120000))
-    match package_planned {
+    let package_policy = process.run(process.request(package_entry.to_string(), ["policy", "plan", "/tmp/missing-policy.json"]).with_environment({"PATH": base_path}).with_timeout(120000))
+    match package_policy {
         ok(completed) => {
-            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("not implemented yet"), "package tree refuses a planned command", completed.standard_error.trim_whitespace())
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("cannot read policy file"), "package tree refuses a missing policy file", completed.standard_error.trim_whitespace())
         }
         error(failure) => {
-            failures = failures + check(false, "package planned", failure.message)
+            failures = failures + check(false, "package policy", failure.message)
         }
     }
     let manpages_text = filesystem.read_file(root_path() / "debian" / "identity.manpages").value_or("")

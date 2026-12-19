@@ -64,7 +64,7 @@ identity \- render explicit user, group, permission and policy plans
 [\fB\-\-owner\fR \fIUSER\fR]
 [\fB\-\-group\fR \fIGROUP\fR]
 .br
-.B identity policy plan
+.B identity [\fB\-\-json\fR] policy plan
 .I FILE
 .br
 .B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] policy apply
@@ -82,9 +82,11 @@ The system tools are
 .BR userdel (8),
 .BR usermod (8),
 .BR groupadd (8),
-.BR gpasswd (1)
+.BR gpasswd (1),
+.BR groupdel (8),
+.BR chmod (1)
 and
-.BR groupdel (8).
+.BR chown (1).
 .PP
 Global options
 .RB ( \-\-apply ,
@@ -244,21 +246,41 @@ and
 The password or hash field is never included in the output.
 .TP
 .B permission set \fIPATH\fR
-Planned command; it currently exits with status 2 and says it is not
-implemented yet.
-It accepts
-.BR \-\-mode ,
+Render
+.B chown
+and
+.B chmod
+plans for a normalized absolute path.
+At least one of
+.BR \-\-mode
+(three or four octal digits),
 .BR \-\-owner
 and
-.BR \-\-group .
+.BR \-\-group
+(names or numeric ids) is required.
+Ownership is planned before mode; JSON prints a document with
+.I schema_version
+and a
+.I commands
+array.
 .TP
 .B policy plan \fIFILE\fR
-Planned command; it currently exits with status 2 and says it is not
-implemented yet.
+Read a JSON policy document with
+.I schema_version
+1 and an
+.I actions
+array, validate every action and print the ordered commands in human form or
+as a
+.I commands
+document with
+.BR \-\-json .
 .TP
 .B policy apply \fIFILE\fR
-Planned command; it currently exits with status 2 and says it is not
-implemented yet.
+Read and validate the policy document, print the plan by default, and run the
+commands in order with
+.BR \-\-apply ,
+stopping at the first failure; JSON reports each applied command with its
+exit code.
 .PP
 Running
 .B identity

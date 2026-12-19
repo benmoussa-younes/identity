@@ -405,6 +405,54 @@ function check_escaping_command() -> integer {
     }
 }
 
+function check_policy_cases() -> integer {
+    match filesystem.make_temporary_directory("identity-policy") {
+        ok(directory) => {
+            let mutable failures = 0
+            let valid_file = directory / "policy.json"
+            let valid_text = r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755","owner":"alice","group":"developers"}]}"""
+            filesystem.write_file_overwrite(valid_text, valid_file).ignore_error()
+            let plan = run_identity(["policy", "plan", valid_file.to_string()])
+            failures = failures + check(exit_code_of(plan) == 0 and output_of(plan).contains("groupadd developers") and output_of(plan).contains("chown alice:developers /accounts/alice") and output_of(plan).contains("chmod 0755 /accounts/alice"), "policy plan renders ordered commands")
+            let plan_json = run_identity(["policy", "plan", valid_file.to_string(), "--json"])
+            failures = failures + check(exit_code_of(plan_json) == 0 and output_of(plan_json).contains("\"schema_version\":1") and output_of(plan_json).contains("\"commands\":"), "policy plan json document")
+            let apply_plan = run_identity(["policy", "apply", valid_file.to_string()])
+            failures = failures + check(exit_code_of(apply_plan) == 0 and output_of(apply_plan).trim_whitespace() == output_of(plan).trim_whitespace(), "policy apply default renders plan")
+            let malformed_file = directory / "malformed.json"
+            filesystem.write_file_overwrite("\{", malformed_file).ignore_error()
+            let malformed = run_identity(["policy", "plan", malformed_file.to_string()])
+            failures = failures + check(exit_code_of(malformed) == 2 and error_of(malformed).contains("not valid JSON"), "policy refuses malformed JSON")
+            let version_file = directory / "version.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":2,"actions":[]}""", version_file).ignore_error()
+            let wrong_version = run_identity(["policy", "plan", version_file.to_string()])
+            failures = failures + check(exit_code_of(wrong_version) == 2 and error_of(wrong_version).contains("schema_version must be 1"), "policy refuses wrong schema version")
+            let unknown_file = directory / "unknown.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user dance","name":"alice"}]}""", unknown_file).ignore_error()
+            let unknown = run_identity(["policy", "plan", unknown_file.to_string()])
+            failures = failures + check(exit_code_of(unknown) == 2 and error_of(unknown).contains("unknown action kind"), "policy refuses unknown action")
+            let missing_field_file = directory / "missing.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create"}]}""", missing_field_file).ignore_error()
+            let missing_field = run_identity(["policy", "plan", missing_field_file.to_string()])
+            failures = failures + check(exit_code_of(missing_field) == 2 and error_of(missing_field).contains("missing field name"), "policy refuses missing field")
+            let invalid_name_file = directory / "invalid.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user create","name":"Bad!"}]}""", invalid_name_file).ignore_error()
+            let invalid_name = run_identity(["policy", "plan", invalid_name_file.to_string()])
+            failures = failures + check(exit_code_of(invalid_name) == 2 and error_of(invalid_name).contains("invalid user name"), "policy refuses invalid action name")
+            let invalid_mode_file = directory / "invalid-mode.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"/accounts/alice","mode":"75"}]}""", invalid_mode_file).ignore_error()
+            let invalid_mode = run_identity(["policy", "plan", invalid_mode_file.to_string()])
+            failures = failures + check(exit_code_of(invalid_mode) == 2 and error_of(invalid_mode).contains("invalid mode"), "policy refuses invalid action mode")
+            let relative = run_identity(["policy", "plan", "relative.json"])
+            failures = failures + check(exit_code_of(relative) == 2 and error_of(relative).contains("invalid path"), "policy refuses relative file path")
+            filesystem.remove_directory_tree(directory).ignore_error()
+            return failures
+        }
+        error(failure) => {
+            return check(false, "policy temp directory: {failure.message}")
+        }
+    }
+}
+
 function main() -> integer {
     let mutable failures = 0
     failures = failures + check(exit_code_of(run_identity(["..", "modules/cli"])) == 2, "traversal domain rejected")
@@ -483,14 +531,14 @@ function main() -> integer {
     failures = failures + check(output_of(help).contains("identity [--apply] [--dry-run] [--json] user delete NAME"), "help lists user delete")
     failures = failures + check(output_of(help).contains("identity [--apply] [--dry-run] [--json] group add USER GROUP"), "help lists group add")
     failures = failures + check(output_of(help).contains("identity [--apply] [--dry-run] [--json] group delete NAME"), "help lists group delete")
-    failures = failures + check(output_of(help).contains("(planned)"), "help marks planned commands")
+    failures = failures + check(output_of(help).contains("permission set PATH [--mode MODE]") and not output_of(help).contains("(planned)"), "help lists the implemented surface")
     let catalogue = run_identity(["describe"])
-    failures = failures + check(exit_code_of(catalogue) == 0 and output_of(catalogue).contains("\"name\":\"user create\"") and output_of(catalogue).contains("\"planned\":true"), "describe lists the catalogue")
+    failures = failures + check(exit_code_of(catalogue) == 0 and output_of(catalogue).contains("\"name\":\"user create\"") and not output_of(catalogue).contains("\"planned\":true"), "describe lists the catalogue")
     let one_command = run_identity(["describe", "user", "create"])
     failures = failures + check(exit_code_of(one_command) == 0 and output_of(one_command).contains("\"name\":\"shell\"") and output_of(one_command).contains("\"name\":\"user create\""), "describe narrows to one command")
     failures = failures + check(exit_code_of(run_identity(["describe", "nope"])) == 2, "describe refuses an unknown domain")
     failures = failures + check(exit_code_of(run_identity(["user", "nope"])) == 2, "unknown verb refused")
-    failures = failures + check(exit_code_of(run_identity(["permission", "set", "/tmp/x"])) == 2, "planned permission command")
+    failures = failures + check(exit_code_of(run_identity(["permission", "set", "/tmp/x"])) == 2, "permission set needs an option")
     let format_character = match json.decode("\"\\u202e\"") {
         ok(value) => {
             match value.as_string() {
@@ -848,16 +896,35 @@ function main() -> integer {
     let permission_domain_help = run_identity(["permission", "--help"])
     failures = failures + check(exit_code_of(permission_domain_help) == 0 and output_of(permission_domain_help).contains("identity permission set"), "permission domain help")
 
-    let planned_permission = run_identity(["permission", "set", "/tmp/x"])
-    failures = failures + check(exit_code_of(planned_permission) == 2 and error_of(planned_permission).contains("permission set is not implemented yet"), "planned permission set refusal")
-    let planned_plan = run_identity(["policy", "plan", "/tmp/x"])
-    failures = failures + check(exit_code_of(planned_plan) == 2 and error_of(planned_plan).contains("policy plan is not implemented yet"), "planned policy plan refusal")
-    let planned_apply = run_identity(["policy", "apply", "/tmp/x"])
-    failures = failures + check(exit_code_of(planned_apply) == 2 and error_of(planned_apply).contains("policy apply is not implemented yet"), "planned policy apply refusal")
-    let planned_permission_help = run_identity(["permission", "set", "--help"])
-    failures = failures + check(exit_code_of(planned_permission_help) == 0 and output_of(planned_permission_help).contains("permission set PATH [--mode MODE]"), "planned permission help")
-    let planned_policy_help = run_identity(["policy", "apply", "--help"])
-    failures = failures + check(exit_code_of(planned_policy_help) == 0 and output_of(planned_policy_help).contains("policy apply FILE"), "planned policy help")
+    let permission_no_option = run_identity(["permission", "set", "/tmp/x"])
+    failures = failures + check(exit_code_of(permission_no_option) == 2 and error_of(permission_no_option).contains("needs at least one of"), "permission set refusal")
+    let missing_policy_plan = run_identity(["policy", "plan", "/tmp/missing-policy.json"])
+    failures = failures + check(exit_code_of(missing_policy_plan) == 2 and error_of(missing_policy_plan).contains("cannot read policy file"), "policy plan refuses a missing file")
+    let missing_policy_apply = run_identity(["policy", "apply", "/tmp/missing-policy.json"])
+    failures = failures + check(exit_code_of(missing_policy_apply) == 2 and error_of(missing_policy_apply).contains("cannot read policy file"), "policy apply refuses a missing file")
+    let permission_help = run_identity(["permission", "set", "--help"])
+    failures = failures + check(exit_code_of(permission_help) == 0 and output_of(permission_help).contains("permission set PATH [--mode MODE]"), "permission help")
+    let policy_help = run_identity(["policy", "apply", "--help"])
+    failures = failures + check(exit_code_of(policy_help) == 0 and output_of(policy_help).contains("policy apply FILE"), "policy help")
+    let permission_mode = run_identity(["permission", "set", "/accounts/alice", "--mode", "0755"])
+    failures = failures + check(exit_code_of(permission_mode) == 0 and output_of(permission_mode).trim_whitespace() == "chmod 0755 /accounts/alice", "permission mode plan")
+    let permission_mode_short = run_identity(["permission", "set", "/accounts/alice", "--mode", "755"])
+    failures = failures + check(exit_code_of(permission_mode_short) == 0 and output_of(permission_mode_short).trim_whitespace() == "chmod 755 /accounts/alice", "permission three digit mode plan")
+    let permission_group = run_identity(["permission", "set", "/accounts/alice", "--group", "developers"])
+    failures = failures + check(exit_code_of(permission_group) == 0 and output_of(permission_group).trim_whitespace() == "chown :developers /accounts/alice", "permission group plan")
+    let permission_all = run_identity(["permission", "set", "/accounts/alice", "--mode", "0750", "--owner", "alice", "--group", "developers"])
+    failures = failures + check(exit_code_of(permission_all) == 0 and output_of(permission_all).trim_whitespace() == "chown alice:developers /accounts/alice\nchmod 0750 /accounts/alice", "permission owner group mode plan")
+    let permission_json = run_identity(["permission", "set", "/accounts/alice", "--mode", "0644", "--owner", "1000", "--json"])
+    failures = failures + check(exit_code_of(permission_json) == 0 and output_of(permission_json).contains("\"schema_version\":1") and output_of(permission_json).contains("\"program\":\"chown\"") and output_of(permission_json).contains("\"program\":\"chmod\""), "permission json plan")
+    let permission_bad_mode = run_identity(["permission", "set", "/accounts/alice", "--mode", "75"])
+    failures = failures + check(exit_code_of(permission_bad_mode) == 2 and error_of(permission_bad_mode).contains("invalid mode"), "permission invalid mode")
+    let permission_bad_owner = run_identity(["permission", "set", "/accounts/alice", "--owner", "Bad!"])
+    failures = failures + check(exit_code_of(permission_bad_owner) == 2 and error_of(permission_bad_owner).contains("invalid owner"), "permission invalid owner")
+    let permission_bad_path = run_identity(["permission", "set", "relative", "--mode", "0644"])
+    failures = failures + check(exit_code_of(permission_bad_path) == 2 and error_of(permission_bad_path).contains("invalid path"), "permission invalid path")
+    let permission_dot_path = run_identity(["permission", "set", "/accounts/../etc", "--mode", "0644"])
+    failures = failures + check(exit_code_of(permission_dot_path) == 2 and error_of(permission_dot_path).contains("invalid path"), "permission refuses dot-dot path")
+    failures = failures + check_policy_cases()
 
     let empty_group_cases: list<list<string>> = [
         ["user", "create", "alice", "--groups", ""],

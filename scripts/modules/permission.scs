@@ -1,0 +1,90 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./user.scs" as user
+
+public function path_valid(text: string) -> boolean {
+    if text.length() < 2 or not text.starts_with("/") or text.ends_with("/") or text.contains("//") {
+        return false
+    }
+    match text.matches("[\\p\{Cc\}\\p\{Cf\}]") {
+        ok(found) => {
+            if found {
+                return false
+            }
+        }
+        error(_) => {
+            return false
+        }
+    }
+    for part in text.split("/") {
+        if part == "." or part == ".." {
+            return false
+        }
+    }
+    return true
+}
+
+public function mode_valid(text: string) -> boolean {
+    match text.matches("^[0-7]\{3,4\}\\z") {
+        ok(valid) => {
+            return valid
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function principal_valid(text: string) -> boolean {
+    match text.matches("^[0-9]+\\z") {
+        ok(digits) => {
+            if digits {
+                return true
+            }
+        }
+        error(_) => {}
+    }
+    return user.existing_name_valid(text)
+}
+
+public function plans(path_value: string, mode: option<string>, owner: option<string>, group_name: option<string>) -> list<list<string>> {
+    let mutable result: list<list<string>> = []
+    let mutable owner_text = ""
+    let mutable group_text = ""
+    let mutable has_owner = false
+    let mutable has_group = false
+    match owner {
+        some(value) => {
+            owner_text = value
+            has_owner = true
+        }
+        none => {}
+    }
+    match group_name {
+        some(value) => {
+            group_text = value
+            has_group = true
+        }
+        none => {}
+    }
+    if has_owner or has_group {
+        let mutable specification = ""
+        if has_owner and has_group {
+            specification = "{owner_text}:{group_text}"
+        } else if has_owner {
+            specification = owner_text
+        } else {
+            specification = ":{group_text}"
+        }
+        result.append(["chown", specification, path_value])
+    }
+    match mode {
+        some(value) => {
+            result.append(["chmod", value, path_value])
+        }
+        none => {}
+    }
+    return result
+}

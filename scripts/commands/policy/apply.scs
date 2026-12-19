@@ -4,7 +4,42 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/permission.scs" as permission
+import "../../modules/policy.scs" as policy
 
 let definition = catalogue.policy_apply_definition()
-let _ = command_line.parse_or_exit(definition, process.arguments())
-command_line.refuse("policy apply is not implemented yet")
+let parsed = command_line.parse_or_exit(definition, process.arguments())
+let file_option = command_line.optional_path(parsed, "file")
+let mutable file_text = ""
+match file_option {
+    some(value) => {
+        file_text = value.to_string()
+    }
+    none => {}
+}
+if not permission.path_valid(file_text) {
+    command_line.refuse("invalid path")
+}
+let mutable contents = ""
+match filesystem.read_file(file_text.to_path()) {
+    ok(text) => {
+        contents = text
+    }
+    error(_) => {
+        command_line.refuse("cannot read policy file")
+    }
+}
+let mutable rows: list<list<string>> = []
+match policy.plans_from_text(contents) {
+    ok(entries) => {
+        rows = entries
+    }
+    error(message) => {
+        command_line.refuse(message)
+    }
+}
+let plans = command_line.plans_from_rows(rows)
+if command_line.apply_requested(parsed) {
+    command_line.run_commands(plans, parsed)
+}
+command_line.print_commands(plans, parsed)

@@ -15,6 +15,13 @@ Keep a Changelog; the project follows Semantic Versioning.
 - Lifecycle commands: `identity user modify NAME` with `--shell`, `--comment`
   and `--home`, `identity user lock`, `identity user unlock`,
   `identity group remove USER GROUP` and `identity user delete --purge-home`.
+- `identity permission set PATH` renders `chown`/`chmod` plans from `--mode`,
+  `--owner` and `--group`; JSON documents carry `schema_version: 1` and a
+  `commands` array.
+- `identity policy plan FILE` and `identity policy apply FILE` validate a JSON
+  policy (`schema_version: 1`, `actions` array of user, group and permission
+  actions), render ordered commands and apply them in sequence stopping at the
+  first failure, with per-command JSON results.
 - `identity --help <command>` and `identity help <command>` route to the
   command synopsis; global options `--apply`, `--dry-run`, `--json`, `--help`
   and `--` are accepted before the command, or after it for compatibility.
