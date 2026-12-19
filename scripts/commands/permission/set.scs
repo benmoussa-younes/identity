@@ -4,10 +4,11 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/inventory.scs" as inventory
 import "../../modules/permission.scs" as permission
 
 function declared_effects() -> list<run_request> {
-    return [process.request("chown", []), process.request("chmod", [])]
+    return [process.request("chown", []), process.request("chmod", []), process.request("getent", [])]
 }
 
 let definition = catalogue.permission_set_definition()
@@ -56,6 +57,50 @@ if not parsed.has("mode") and not parsed.has("owner") and not parsed.has("group"
 let rows = permission.plans(path_value = path_text, mode = mode_option, owner = owner_option, group_name = group_option)
 let plans = command_line.plans_from_rows(rows)
 if command_line.apply_requested(parsed) {
+    if parsed.has("owner") or parsed.has("group") {
+        command_line.ensure_trusted("chown")
+    }
+    if parsed.has("mode") {
+        command_line.ensure_trusted("chmod")
+    }
+    match filesystem.read_link(path_text.to_path()) {
+        ok(_) => {
+            command_line.refuse(code = "invalid_value", field = "path", message = "path is a symbolic link")
+        }
+        error(_) => {}
+    }
+    if not filesystem.path_exists(path_text.to_path()) {
+        command_line.refuse(code = "not_found", field = "path", message = "path not found: {path_text}")
+    }
+    match owner_option {
+        some(value) => {
+            if not permission.principal_numeric(value) {
+                match inventory.missing_user_failure(value) {
+                    some(failure) => {
+                        if failure.code == "not_found" {
+                            command_line.refuse(code = failure.code, field = "owner", message = "owner not found: {value}")
+                        }
+                        command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
+                    }
+                    none => {}
+                }
+            }
+        }
+        none => {}
+    }
+    match group_option {
+        some(value) => {
+            if not permission.principal_numeric(value) {
+                match inventory.missing_group_failure(value) {
+                    some(failure) => {
+                        command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
+                    }
+                    none => {}
+                }
+            }
+        }
+        none => {}
+    }
     command_line.run_commands(plans = plans, parsed = parsed, state_path = "", state_steps = [])
 }
 command_line.print_commands(plans, parsed)

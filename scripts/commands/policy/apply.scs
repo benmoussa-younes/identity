@@ -8,6 +8,20 @@ import "../../modules/inventory.scs" as inventory
 import "../../modules/permission.scs" as permission
 import "../../modules/policy.scs" as policy
 
+function useradd_groups(row: list<string>) -> list<string> {
+    let mutable result: list<string> = []
+    let mutable index = 1
+    while index < row.length() - 1 {
+        if row[index] == "--groups" and index + 1 < row.length() - 1 {
+            for member in row[index + 1].split(",") {
+                result.append(member)
+            }
+        }
+        index = index + 1
+    }
+    return result
+}
+
 function declared_effects() -> list<run_request> {
     return [
         process.request("useradd", []),
@@ -78,6 +92,7 @@ if command_line.apply_requested(parsed) {
     let mutable problem_field = ""
     let mutable problem_message = ""
     let mutable user_state: map<string, boolean> = {}
+    let mutable planned_users: map<string, boolean> = {}
     let mutable group_state: map<string, boolean> = {}
     for row in rows {
         if not problem and row.length() >= 2 {
@@ -92,8 +107,29 @@ if command_line.apply_requested(parsed) {
                             problem_field = "name"
                             problem_message = "user already exists: {target}"
                         }
+                        for member in useradd_groups(row) {
+                            if not problem {
+                                match inventory.known_group(name = member, known = group_state) {
+                                    ok(group_exists) => {
+                                        if not group_exists {
+                                            problem = true
+                                            problem_code = "not_found"
+                                            problem_field = "group"
+                                            problem_message = "group not found: {member}"
+                                        }
+                                    }
+                                    error(failure) => {
+                                        problem = true
+                                        problem_code = failure.code
+                                        problem_field = failure.field
+                                        problem_message = failure.message
+                                    }
+                                }
+                            }
+                        }
                         if not problem {
                             user_state[target] = true
+                            planned_users[target] = true
                         }
                     }
                     error(failure) => {
@@ -114,30 +150,37 @@ if command_line.apply_requested(parsed) {
                             problem_message = "user not found: {target}"
                         }
                         if not problem and program == "userdel" {
-                            let pgrep_program = command_line.resolve_program("pgrep")
-                            match process.run(process.request(pgrep_program, ["-u", target])) {
-                                ok(completed) => {
-                                    if completed.exit_code == 0 {
-                                        problem = true
-                                        problem_code = "user_busy"
-                                        problem_field = "user"
-                                        problem_message = "user has running processes: {target}"
-                                    } else if completed.exit_code != 1 {
+                            let mutable planned = false
+                            if planned_users.contains_key(target) {
+                                planned = planned_users.get_value(target).value_or(false)
+                            }
+                            if not planned {
+                                let pgrep_program = command_line.resolve_program("pgrep")
+                                match process.run(process.request(pgrep_program, ["-u", target])) {
+                                    ok(completed) => {
+                                        if completed.exit_code == 0 {
+                                            problem = true
+                                            problem_code = "user_busy"
+                                            problem_field = "user"
+                                            problem_message = "user has running processes: {target}"
+                                        } else if completed.exit_code != 1 {
+                                            problem = true
+                                            problem_code = "tool_error"
+                                            problem_field = "user"
+                                            problem_message = "cannot check running processes for user: {target}"
+                                        }
+                                    }
+                                    error(_) => {
                                         problem = true
                                         problem_code = "tool_error"
-                                        problem_field = "user"
-                                        problem_message = "cannot check running processes for user: {target}"
+                                        problem_field = "program"
+                                        problem_message = "cannot run pgrep"
                                     }
-                                }
-                                error(_) => {
-                                    problem = true
-                                    problem_code = "tool_error"
-                                    problem_field = "program"
-                                    problem_message = "cannot run pgrep"
                                 }
                             }
                             if not problem {
                                 user_state[target] = false
+                                planned_users[target] = false
                             }
                         }
                     }

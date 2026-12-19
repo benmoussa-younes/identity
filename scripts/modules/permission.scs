@@ -23,12 +23,30 @@ public function principal_valid(text: string) -> boolean {
     match text.matches("^[0-9]+\\z") {
         ok(digits) => {
             if digits {
-                return true
+                match text.parse_integer() {
+                    ok(value) => {
+                        return value >= 0 and value <= 4294967294
+                    }
+                    error(_) => {
+                        return false
+                    }
+                }
             }
         }
         error(_) => {}
     }
     return user.existing_name_valid(text)
+}
+
+public function principal_numeric(text: string) -> boolean {
+    match text.matches("^[0-9]+\\z") {
+        ok(digits) => {
+            return digits
+        }
+        error(_) => {
+            return false
+        }
+    }
 }
 
 public function plans(path_value: string, mode: option<string>, owner: option<string>, group_name: option<string>) -> list<list<string>> {

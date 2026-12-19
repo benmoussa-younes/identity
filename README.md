@@ -15,6 +15,9 @@ before anything changes.
   checked and refused with exit 2 and a structured `--json` error.
 - Read-only NSS inventory for users and groups through `getent`, with the
   password field omitted.
+- Large inventory memory: `user list` and `group list` hold the NSS list in
+  memory; 100,000 entries peak near 165 MiB for `--json` and 130–165 MiB in
+  plain output.
 - Machine output: `--json` plan and apply documents, `describe` catalogue, and
   an optional advisory `IDENTITY_AUDIT_LOG`.
 - State-gated policy rollback: `policy apply --state` saves forward commands,

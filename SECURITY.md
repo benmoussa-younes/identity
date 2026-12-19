@@ -38,6 +38,11 @@ window; `secure_path` remains recommended. Prechecks: user/group existence,
 name conflicts on create, `--confirm` for irreversible `--purge-home`, and a
 `pgrep` running-process check before `user delete`.
 
+`permission set --apply` prechecks that the path exists and refuses a symbolic
+link path, and that a named owner or group exists in NSS; `chmod` and `chown`
+still act on the path itself, so run it only on paths the caller trusts because
+the target can change between the precheck and the tool call.
+
 `IDENTITY_AUDIT_LOG`, when set, appends one advisory JSON line per applied
 command; it is caller-controlled, has no actor/timestamp and no tamper
 protection, and write errors are ignored. It is not an authorization record.
