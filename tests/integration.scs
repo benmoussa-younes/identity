@@ -369,7 +369,7 @@ function main() -> integer {
 
     failures = failures + check_apply(name = "user delete apply", arguments = ["user", "delete", "alice", "--apply"], program = "userdel", expected = "alice", machine = false, fake = fake, log = fake / "user-delete-apply.log")
     failures = failures + check_apply(name = "user delete apply json", arguments = ["user", "delete", "alice", "--apply", "--json"], program = "userdel", expected = "alice", machine = true, fake = fake, log = fake / "user-delete-apply-json.log")
-    failures = failures + check_apply(name = "user delete purge home apply", arguments = ["user", "delete", "alice", "--purge-home", "--apply"], program = "userdel", expected = "--remove alice", machine = false, fake = fake, log = fake / "user-delete-purge-apply.log")
+    failures = failures + check_apply(name = "user delete purge home apply", arguments = ["user", "delete", "alice", "--purge-home", "--confirm", "--apply"], program = "userdel", expected = "--remove alice", machine = false, fake = fake, log = fake / "user-delete-purge-apply.log")
     failures = failures + check_apply(name = "user modify apply", arguments = ["user", "modify", "alice", "--shell", "/bin/zsh", "--comment", "Engineer", "--home", "/accounts/alice", "--apply"], program = "usermod", expected = "--shell /bin/zsh --comment Engineer --home /accounts/alice alice", machine = false, fake = fake, log = fake / "user-modify-apply.log")
     failures = failures + check_apply(name = "user modify apply json", arguments = ["--apply", "--json", "user", "modify", "alice", "--shell", "/bin/zsh"], program = "usermod", expected = "--shell /bin/zsh alice", machine = true, fake = fake, log = fake / "user-modify-apply-json.log")
     failures = failures + check_apply(name = "user lock apply", arguments = ["user", "lock", "alice", "--apply"], program = "usermod", expected = "--lock alice", machine = false, fake = fake, log = fake / "user-lock-apply.log")
@@ -378,7 +378,7 @@ function main() -> integer {
     failures = failures + check_exit_code(name = "user modify exit code", arguments = ["user", "modify", "alice", "--shell", "/bin/zsh", "--apply"], expected_code = "7", fake = fake, log = fake / "user-modify-exit.log")
     failures = failures + check_exit_code(name = "user lock exit code", arguments = ["user", "lock", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-lock-exit.log")
     failures = failures + check_exit_code(name = "user unlock exit code", arguments = ["user", "unlock", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-unlock-exit.log")
-    failures = failures + check_exit_code(name = "user delete purge exit code", arguments = ["user", "delete", "alice", "--purge-home", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-purge-exit.log")
+    failures = failures + check_exit_code(name = "user delete purge exit code", arguments = ["user", "delete", "alice", "--purge-home", "--confirm", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-purge-exit.log")
     failures = failures + check_dry_run(name = "user delete default", arguments = ["user", "delete", "alice"], plan = "userdel", fake = fake, log = fake / "user-delete-default.log")
     failures = failures + check_dry_run(name = "user delete dry-run", arguments = ["user", "delete", "alice", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-dry-run.log")
     failures = failures + check_dry_run(name = "user delete apply dry-run", arguments = ["user", "delete", "alice", "--apply", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-apply-dry-run.log")
@@ -598,6 +598,33 @@ function main() -> integer {
         }
     }
 
+    let purge_unconfirmed = run_identity(arguments = ["user", "delete", "alice", "--purge-home", "--apply"], fake = fake, log = fake / "purge-unconfirmed.log", exit_code = "0")
+    match purge_unconfirmed {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("needs --confirm") and not filesystem.path_exists(fake / "purge-unconfirmed.log"), "purge home requires confirm", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "purge confirm run", failure.message)
+        }
+    }
+    let delete_missing = run_identity(arguments = ["user", "delete", "ghost", "--apply"], fake = fake, log = fake / "delete-missing.log", exit_code = "0")
+    match delete_missing {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("user not found: ghost") and not filesystem.path_exists(fake / "delete-missing.log"), "user delete prechecks existence", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "delete missing run", failure.message)
+        }
+    }
+    let group_delete_missing = run_identity(arguments = ["group", "delete", "ghost", "--apply"], fake = fake, log = fake / "group-delete-missing.log", exit_code = "0")
+    match group_delete_missing {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("group not found: ghost") and not filesystem.path_exists(fake / "group-delete-missing.log"), "group delete prechecks existence", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "group delete missing run", failure.message)
+        }
+    }
     let permission_log = fake / "permission-apply.log"
     let permission_apply = run_identity(arguments = ["permission", "set", "/accounts/alice", "--mode", "0755", "--owner", "alice", "--group", "developers", "--apply"], fake = fake, log = permission_log, exit_code = "0")
     match permission_apply {

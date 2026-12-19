@@ -146,6 +146,12 @@ function error_code(message: string) -> string {
 }
 
 function error_field(message: string) -> string {
+    if message.contains("user name") {
+        return "name"
+    }
+    if message.contains("group name") {
+        return "group"
+    }
     if message.contains("shell") {
         return "shell"
     }

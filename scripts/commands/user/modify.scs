@@ -5,6 +5,7 @@
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
 import "../../modules/user.scs" as user
+import "../../modules/inventory.scs" as inventory
 
 let definition = catalogue.user_modify_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
@@ -48,6 +49,13 @@ if not parsed.has("shell") and not parsed.has("comment") and not parsed.has("hom
 }
 let modification_arguments = user.modification_arguments(name = name, shell = shell_text, comment = comment_option, home = home_text)
 if command_line.apply_requested(parsed) {
+    command_line.ensure_trusted("usermod")
+    match inventory.lookup_user(name) {
+        ok(_) => {}
+        error(message) => {
+            command_line.refuse(message)
+        }
+    }
     command_line.run_program(program = "usermod", arguments = modification_arguments, parsed = parsed)
 }
 command_line.print_plan("usermod", modification_arguments, parsed)

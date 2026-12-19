@@ -47,8 +47,8 @@ public function user_create_definition() -> cli_definition {
 
 public function user_delete_definition() -> cli_definition {
     return cli.definition(
-        "identity [--apply] [--dry-run] [--json] user delete NAME [--purge-home]",
-        command_line.options([cli.option("purge-home", "boolean", false, [])]),
+        "identity [--apply] [--dry-run] [--json] user delete NAME [--purge-home] [--confirm]",
+        command_line.options([cli.option("purge-home", "boolean", false, []), cli.option("confirm", "boolean", false, [])]),
         [cli.positional("name", "text", true, [])]
     )
 }

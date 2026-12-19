@@ -5,6 +5,7 @@
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
 import "../../modules/user.scs" as user
+import "../../modules/inventory.scs" as inventory
 
 let definition = catalogue.user_unlock_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
@@ -14,6 +15,13 @@ if not user.existing_name_valid(name) {
 }
 let arguments = ["--unlock", name]
 if command_line.apply_requested(parsed) {
+    command_line.ensure_trusted("usermod")
+    match inventory.lookup_user(name) {
+        ok(_) => {}
+        error(message) => {
+            command_line.refuse(message)
+        }
+    }
     command_line.run_program(program = "usermod", arguments = arguments, parsed = parsed)
 }
 command_line.print_plan("usermod", arguments, parsed)

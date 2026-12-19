@@ -5,6 +5,7 @@
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
 import "../../modules/group.scs" as group
+import "../../modules/inventory.scs" as inventory
 
 let definition = catalogue.group_delete_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
@@ -15,6 +16,13 @@ if not group.existing_name_valid(name) {
 
 let deletion_arguments = group.deletion_arguments(name)
 if command_line.apply_requested(parsed) {
+    command_line.ensure_trusted("groupdel")
+    match inventory.lookup_group(name) {
+        ok(_) => {}
+        error(message) => {
+            command_line.refuse(message)
+        }
+    }
     command_line.run_program(program = "groupdel", arguments = deletion_arguments, parsed = parsed)
 }
 command_line.print_plan("groupdel", deletion_arguments, parsed)

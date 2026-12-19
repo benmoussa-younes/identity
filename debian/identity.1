@@ -23,6 +23,7 @@ identity \- render explicit user, group, permission and policy plans
 .B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] user delete
 .I NAME
 [\fB\-\-purge\-home\fR]
+[\fB\-\-confirm\fR]
 .br
 .B identity [\fB\-\-json\fR] user list
 .br
@@ -155,7 +156,9 @@ With
 .B \-\-purge\-home
 the plan passes
 .B \-\-remove
-to delete the home directory and mail spool.
+to delete the home directory and mail spool; applying it also needs
+.B \-\-confirm
+because the deletion is irreversible.
 .TP
 .B user list
 List NSS accounts through

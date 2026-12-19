@@ -27,7 +27,7 @@ function usage(to_error: boolean) -> unit {
     usage_line("  identity describe [DOMAIN] [VERB]", to_error)
     usage_line("", to_error)
     usage_line("  identity [--apply] [--dry-run] [--json] user create NAME [--shell <path>] [--groups <text>]", to_error)
-    usage_line("  identity [--apply] [--dry-run] [--json] user delete NAME [--purge-home]", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] user delete NAME [--purge-home] [--confirm]", to_error)
     usage_line("  identity [--json] user list", to_error)
     usage_line("  identity [--apply] [--dry-run] [--json] user lock NAME", to_error)
     usage_line("  identity [--apply] [--dry-run] [--json] user modify NAME [--shell <path>] [--comment <text>] [--home <path>]", to_error)

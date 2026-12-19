@@ -4,6 +4,7 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/inventory.scs" as inventory
 import "../../modules/user.scs" as user
 
 let definition = catalogue.user_delete_definition()
@@ -15,6 +16,16 @@ if not user.existing_name_valid(name) {
 
 let deletion_arguments = user.deletion_arguments(name = name, purge_home = parsed.has("purge-home"))
 if command_line.apply_requested(parsed) {
+    if parsed.has("purge-home") and not parsed.has("confirm") {
+        command_line.refuse("user delete --purge-home is irreversible and needs --confirm")
+    }
+    command_line.ensure_trusted("userdel")
+    match inventory.lookup_user(name) {
+        ok(_) => {}
+        error(message) => {
+            command_line.refuse(message)
+        }
+    }
     command_line.run_program(program = "userdel", arguments = deletion_arguments, parsed = parsed)
 }
 command_line.print_plan("userdel", deletion_arguments, parsed)
