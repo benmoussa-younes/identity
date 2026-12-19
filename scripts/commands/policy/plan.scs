@@ -1,0 +1,10 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../../modules/catalogue.scs" as catalogue
+import "../../modules/cli.scs" as command_line
+
+let definition = catalogue.policy_plan_definition()
+let _ = command_line.parse_or_exit(definition, process.arguments())
+command_line.refuse("policy plan is not implemented yet")

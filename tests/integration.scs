@@ -144,6 +144,9 @@ function main() -> integer {
 
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply.log")
     failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply-json.log")
+    failures = failures + check_apply(name = "user create apply global", arguments = ["--apply", "user", "create", "alice"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply-global.log")
+    failures = failures + check_apply(name = "user delete apply global json", arguments = ["--apply", "--json", "user", "delete", "alice"], expected = "alice", fake = fake, log = fake / "user-delete-apply-global-json.log")
+    failures = failures + check_dry_run(name = "group add dry-run global", arguments = ["--dry-run", "group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run-global.log")
     failures = failures + check_dry_run(name = "user create default", arguments = ["user", "create", "alice"], plan = "useradd", fake = fake, log = fake / "user-create-default.log")
     failures = failures + check_dry_run(name = "user create apply dry-run", arguments = ["user", "create", "alice", "--apply", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-apply-dry-run.log")
     failures = failures + check_dry_run(name = "user create dry-run", arguments = ["user", "create", "alice", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-dry-run.log")

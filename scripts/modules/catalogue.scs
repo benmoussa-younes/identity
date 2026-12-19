@@ -33,13 +33,13 @@ public function describe_definition() -> cli_definition {
     return cli.definition("identity describe [DOMAIN] [VERB]", [], [cli.positional("domain", "text", false, []), cli.positional("verb", "text", false, [])])
 }
 
-function version_definition() -> cli_definition {
-    return cli.definition("identity version [--json]", [cli.option("json", "boolean", false, [])], [])
+public function version_definition() -> cli_definition {
+    return cli.definition("identity [--json] version", [cli.option("json", "boolean", false, [])], [])
 }
 
 public function user_create_definition() -> cli_definition {
     return cli.definition(
-        "identity user create NAME [--groups <text>] [--shell <path>] [--apply]",
+        "identity [--apply] [--dry-run] [--json] user create NAME [--shell <path>] [--groups <text>]",
         command_line.options([cli.option("shell", "path", false, []), cli.option("groups", "text", false, [])]),
         [cli.positional("name", "text", true, [])]
     )
@@ -47,7 +47,7 @@ public function user_create_definition() -> cli_definition {
 
 public function user_delete_definition() -> cli_definition {
     return cli.definition(
-        "identity user delete NAME [--apply]",
+        "identity [--apply] [--dry-run] [--json] user delete NAME",
         command_line.options([]),
         [cli.positional("name", "text", true, [])]
     )
@@ -55,7 +55,7 @@ public function user_delete_definition() -> cli_definition {
 
 public function group_create_definition() -> cli_definition {
     return cli.definition(
-        "identity group create NAME [--apply]",
+        "identity [--apply] [--dry-run] [--json] group create NAME",
         command_line.options([]),
         [cli.positional("name", "text", true, [])]
     )
@@ -63,7 +63,7 @@ public function group_create_definition() -> cli_definition {
 
 public function group_add_definition() -> cli_definition {
     return cli.definition(
-        "identity group add USER GROUP [--apply]",
+        "identity [--apply] [--dry-run] [--json] group add USER GROUP",
         command_line.options([]),
         [cli.positional("user", "text", true, []), cli.positional("group", "text", true, [])]
     )
@@ -71,21 +71,21 @@ public function group_add_definition() -> cli_definition {
 
 public function group_delete_definition() -> cli_definition {
     return cli.definition(
-        "identity group delete NAME [--apply]",
+        "identity [--apply] [--dry-run] [--json] group delete NAME",
         command_line.options([]),
         [cli.positional("name", "text", true, [])]
     )
 }
 
-function permission_set_definition() -> cli_definition {
+public function permission_set_definition() -> cli_definition {
     return cli.definition(
-        "identity permission set PATH [--mode MODE] [--owner USER] [--group GROUP] [--apply]",
+        "identity [--apply] [--dry-run] [--json] permission set PATH [--mode MODE] [--owner USER] [--group GROUP]",
         command_line.options([cli.option("mode", "text", false, []), cli.option("owner", "text", false, []), cli.option("group", "text", false, [])]),
         [cli.positional("path", "path", true, [])]
     )
 }
 
-function policy_plan_definition() -> cli_definition {
+public function policy_plan_definition() -> cli_definition {
     return cli.definition(
         "identity policy plan FILE",
         [],
@@ -93,9 +93,9 @@ function policy_plan_definition() -> cli_definition {
     )
 }
 
-function policy_apply_definition() -> cli_definition {
+public function policy_apply_definition() -> cli_definition {
     return cli.definition(
-        "identity policy apply FILE [--apply]",
+        "identity [--apply] [--dry-run] [--json] policy apply FILE",
         command_line.options([]),
         [cli.positional("file", "path", true, [])]
     )
