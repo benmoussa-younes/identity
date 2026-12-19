@@ -681,19 +681,19 @@ function main() -> integer {
         }
     }
     let policy_file = fake / "policy.json"
-    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755","owner":"alice"}]}""", policy_file).ignore_error()
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"permission set","path":"/accounts/alice","mode":"0755","owner":"alice"}]}""", policy_file).ignore_error()
     let policy_log = fake / "policy-apply.log"
     let policy_apply = run_identity(arguments = ["policy", "apply", policy_file.to_string(), "--apply"], fake = fake, log = policy_log, exit_code = "0")
     match policy_apply {
         ok(completed) => {
             let logged = arguments_logged(policy_log)
-            failures = failures + check(completed.exit_code == 0 and logged.length() == 3 and logged[0] == "developers" and logged[1] == "alice /accounts/alice" and logged[2] == "0755 /accounts/alice", "policy apply runs commands in order", completed.standard_error.trim_whitespace())
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 3 and logged[0] == "newgroup" and logged[1] == "alice /accounts/alice" and logged[2] == "0755 /accounts/alice", "policy apply runs commands in order", completed.standard_error.trim_whitespace())
         }
         error(failure) => {
             failures = failures + check(false, "policy apply run", failure.message)
         }
     }
-    failures = failures + check_dry_run(name = "policy apply dry-run", arguments = ["policy", "apply", policy_file.to_string(), "--apply", "--dry-run"], plan = "groupadd developers", fake = fake, log = fake / "policy-dry-run.log")
+    failures = failures + check_dry_run(name = "policy apply dry-run", arguments = ["policy", "apply", policy_file.to_string(), "--apply", "--dry-run"], plan = "groupadd newgroup", fake = fake, log = fake / "policy-dry-run.log")
     let policy_json_log = fake / "policy-apply-json.log"
     let policy_apply_json = run_identity(arguments = ["policy", "apply", policy_file.to_string(), "--apply", "--json"], fake = fake, log = policy_json_log, exit_code = "0")
     match policy_apply_json {
@@ -710,7 +710,7 @@ function main() -> integer {
     failures = failures + check_dry_run(name = "permission dry-run", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply", "--dry-run"], plan = "chmod 0644 /accounts/alice", fake = fake, log = fake / "permission-dry-run.log")
     failures = failures + check_exit_code(name = "permission exit code", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply"], expected_code = "7", fake = fake, log = fake / "permission-exit.log")
     let policy_stop_file = fake / "policy-stop.json"
-    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755"},{"kind":"group delete","name":"developers"}]}""", policy_stop_file).ignore_error()
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"permission set","path":"/accounts/alice","mode":"0755"},{"kind":"group delete","name":"developers"}]}""", policy_stop_file).ignore_error()
     let policy_stop_log = fake / "policy-stop.log"
     let policy_stop = run_identity_with_failure(arguments = ["policy", "apply", policy_stop_file.to_string(), "--apply", "--json"], fake = fake, log = policy_stop_log, exit_code = "0", fail_program = "chmod")
     match policy_stop {
@@ -718,7 +718,7 @@ function main() -> integer {
             let fields = decode_map(completed.standard_output)
             let commands = json_field_objects(fields, "commands")
             let logged = arguments_logged(policy_stop_log)
-            failures = failures + check(completed.exit_code == 9 and logged.length() == 2 and logged[0] == "developers" and logged[1] == "0755 /accounts/alice", "policy stops on first failure", completed.standard_error.trim_whitespace())
+            failures = failures + check(completed.exit_code == 9 and logged.length() == 2 and logged[0] == "newgroup" and logged[1] == "0755 /accounts/alice", "policy stops on first failure", completed.standard_error.trim_whitespace())
             failures = failures + check(commands.length() == 2 and json_field_integer(commands[0], "exit_code") == 0 and json_field_integer(commands[1], "exit_code") == 9, "policy failure json reports per-command status", completed.standard_output)
         }
         error(failure) => {
@@ -752,6 +752,8 @@ function main() -> integer {
     }
     filesystem.make_symbolic_link(target_path = scripts_link, link_path = restricted / "scripts").ignore_error()
     failures = failures + install_fake(restricted / "groupadd", source)
+    failures = failures + install_fixture(program = restricted / "getent", source = root_path() / "tests" / "fixtures" / "getent.scs")
+    failures = failures + install_fixture(program = restricted / "pgrep", source = root_path() / "tests" / "fixtures" / "pgrep.scs")
     let preflight_log = fake / "preflight.log"
     let mutable preflight_overlay: map<string, string> = {}
     preflight_overlay["PATH"] = restricted.to_string()
@@ -772,7 +774,7 @@ function main() -> integer {
     filesystem.write_file_overwrite("#!/no-such-interpreter\n", bad_chown).ignore_error()
     filesystem.set_permissions(bad_chown, 0o755).ignore_error()
     let partial_policy = fake / "policy-partial.json"
-    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","owner":"alice"}]}""", partial_policy).ignore_error()
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"permission set","path":"/accounts/alice","owner":"alice"}]}""", partial_policy).ignore_error()
     let partial_log = fake / "partial.log"
     let partial_base_path = environment.get_variable("PATH").value_or("")
     let mutable partial_overlay: map<string, string> = {}

@@ -4,6 +4,7 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/inventory.scs" as inventory
 import "../../modules/permission.scs" as permission
 import "../../modules/policy.scs" as policy
 
@@ -40,6 +41,45 @@ match policy.plans_from_text(contents) {
 }
 let plans = command_line.plans_from_rows(rows)
 if command_line.apply_requested(parsed) {
+    let mutable problem = ""
+    for row in rows {
+        if problem == "" and row.length() >= 2 {
+            let program = row[0]
+            let target = row[row.length() - 1]
+            if program == "useradd" {
+                problem = inventory.existing_user_message(target)
+            } else if program == "userdel" or program == "usermod" {
+                problem = inventory.missing_user_message(target)
+                if problem == "" and program == "userdel" {
+                    let pgrep_program = command_line.resolve_program("pgrep")
+                    match process.run(process.request(pgrep_program, ["-u", target])) {
+                        ok(completed) => {
+                            if completed.exit_code == 0 {
+                                problem = "user has running processes: {target}"
+                            } else if completed.exit_code != 1 {
+                                problem = "cannot check running processes for user: {target}"
+                            }
+                        }
+                        error(_) => {
+                            problem = "cannot run pgrep"
+                        }
+                    }
+                }
+            } else if program == "groupadd" {
+                problem = inventory.existing_group_message(target)
+            } else if program == "groupdel" {
+                problem = inventory.missing_group_message(target)
+            } else if program == "gpasswd" and row.length() >= 4 {
+                problem = inventory.missing_user_message(row[2])
+                if problem == "" {
+                    problem = inventory.missing_group_message(row[3])
+                }
+            }
+        }
+    }
+    if problem != "" {
+        command_line.refuse(problem)
+    }
     command_line.run_commands(plans, parsed)
 }
 command_line.print_commands(plans, parsed)

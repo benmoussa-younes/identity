@@ -208,3 +208,59 @@ public function user_text(entry: UserEntry) -> string {
 public function group_text(entry: GroupEntry) -> string {
     return cleaned("{entry.name}:{entry.gid}:{entry.members.join(",")}")
 }
+
+public function missing_user_message(name: string) -> string {
+    match lookup_user(name) {
+        ok(_) => {
+            return ""
+        }
+        error(message) => {
+            if message.contains("not found") {
+                return "user not found: {name}"
+            }
+            return message
+        }
+    }
+}
+
+public function existing_user_message(name: string) -> string {
+    match lookup_user(name) {
+        ok(_) => {
+            return "user already exists: {name}"
+        }
+        error(message) => {
+            if message.contains("not found") {
+                return ""
+            }
+            return message
+        }
+    }
+}
+
+public function missing_group_message(name: string) -> string {
+    match lookup_group(name) {
+        ok(_) => {
+            return ""
+        }
+        error(message) => {
+            if message.contains("not found") {
+                return "group not found: {name}"
+            }
+            return message
+        }
+    }
+}
+
+public function existing_group_message(name: string) -> string {
+    match lookup_group(name) {
+        ok(_) => {
+            return "group already exists: {name}"
+        }
+        error(message) => {
+            if message.contains("not found") {
+                return ""
+            }
+            return message
+        }
+    }
+}
