@@ -10,9 +10,11 @@ before anything changes.
   `--apply`.
 - The plan is an argument list, never a shell string, so quoting and injection
   cannot alter it.
-- `--json` prints the same plan as one object with `program` and `arguments`.
+- `--json` prints a plan object (`program` and `arguments`) or, for permission
+  and policy commands, a document with `schema_version` and `commands`.
 - A name, a shell path and an option are validated before the command is
-  rendered; a bad input exits 2 and prints nothing to apply.
+  rendered; a bad input exits 2 and prints nothing to apply. With `--json` a
+  refusal is one structured error document on standard error.
 - `identity describe` prints the command catalogue as one JSON document, and
   `identity describe user create` narrows it to one command.
 
@@ -57,5 +59,5 @@ dpkg-buildpackage -us -uc -b
 
 ## Maintainers
 
-- Younes BENMOUSSA; early development — the `user` and `group` commands are
-  shipped, the `permission` and `policy` commands are planned.
+- Younes BENMOUSSA; early development — the `user`, `group`, `permission` and
+  `policy` commands are shipped; key management is planned.

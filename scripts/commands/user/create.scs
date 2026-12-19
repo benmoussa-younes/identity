@@ -7,19 +7,9 @@ import "../../modules/cli.scs" as command_line
 import "../../modules/group.scs" as group
 import "../../modules/user.scs" as user
 
-function split_groups(text: string) -> list<string> {
-    let mutable names: list<string> = []
-    for name in text.split(",") {
-        if name != "" {
-            names.append(name)
-        }
-    }
-    return names
-}
-
 let definition = catalogue.user_create_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let name = command_line.optional_text(parsed, "name") or exit(2, "identity: user create requires NAME")
+let name = command_line.optional_text(parsed, "name").value_or("")
 if not user.name_valid(name) {
     command_line.refuse("invalid user name")
 }
@@ -32,19 +22,16 @@ if not user.shell_valid(shell) {
 let mutable groups: list<string> = []
 match command_line.optional_text(parsed, "groups") {
     some(value) => {
-        groups = split_groups(value)
-        for member in groups {
-            if not group.name_valid(member) {
-                command_line.refuse("invalid group name")
-            }
+        if not group.member_list_valid(value) {
+            command_line.refuse("invalid group name")
         }
+        groups = value.split(",")
     }
     none => {}
 }
 
 let creation_arguments = user.creation_arguments(name = name, shell = shell, groups = groups)
 if command_line.apply_requested(parsed) {
-    command_line.ensure_trusted("useradd")
-    command_line.run(process.request("useradd", creation_arguments))
+    command_line.run_program(program = "useradd", arguments = creation_arguments, parsed = parsed)
 }
 command_line.print_plan("useradd", creation_arguments, parsed)

@@ -21,6 +21,18 @@ function fake_program() -> string {
     lines.append("let arguments = process.arguments()")
     lines.append("let log_path = environment.get_variable(\"IDENTITY_FAKE_LOG\").value_or(\"log\")")
     lines.append("filesystem.append_file(arguments.join(\" \") + \"\\n\", log_path.to_path()).ignore_error()")
+    lines.append("let out_text = environment.get_variable(\"IDENTITY_FAKE_STDOUT\").value_or(\"\")")
+    lines.append("if out_text != \"\" \{")
+    lines.append("    io.write_standard_output_line(out_text)")
+    lines.append("\}")
+    lines.append("let err_text = environment.get_variable(\"IDENTITY_FAKE_STDERR\").value_or(\"\")")
+    lines.append("if err_text != \"\" \{")
+    lines.append("    io.write_standard_error_line(err_text)")
+    lines.append("\}")
+    lines.append("let fail_program = environment.get_variable(\"IDENTITY_FAKE_FAIL_PROGRAM\").value_or(\"\")")
+    lines.append("if fail_program != \"\" and process.script_path().base_name() == fail_program \{")
+    lines.append("    process.exit_with_code(9)")
+    lines.append("\}")
     lines.append("let code_text = environment.get_variable(\"IDENTITY_FAKE_EXIT_CODE\").value_or(\"0\")")
     lines.append("process.exit_with_code(code_text.parse_integer().value_or(0))")
     return lines.join("\n") + "\n"
@@ -44,12 +56,53 @@ function install_fake(program: path, source: string) -> integer {
     }
 }
 
+function install_fixture(program: path, source: path) -> integer {
+    match filesystem.copy_file_overwrite(source_path = source, destination_path = program) {
+        ok(_) => {
+            match filesystem.set_permissions(program, 0o755) {
+                ok(_) => {
+                    return 0
+                }
+                error(failure) => {
+                    return check(false, "fixture permissions {program}", failure.message)
+                }
+            }
+        }
+        error(failure) => {
+            return check(false, "fixture copy {program}", failure.message)
+        }
+    }
+}
+
 function run_identity(arguments: list<string>, fake: path, log: path, exit_code: string) -> result<process_result, error> {
     let base_path = environment.get_variable("PATH").value_or("")
     let mutable overlay: map<string, string> = {}
     overlay["PATH"] = "{fake}:{base_path}"
     overlay["IDENTITY_FAKE_LOG"] = log.to_string()
     overlay["IDENTITY_FAKE_EXIT_CODE"] = exit_code
+    let request = process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment(overlay).with_timeout(120000)
+    return process.run(request)
+}
+
+function run_identity_with_streams(arguments: list<string>, fake: path, log: path, exit_code: string, fake_stdout: string, fake_stderr: string) -> result<process_result, error> {
+    let base_path = environment.get_variable("PATH").value_or("")
+    let mutable overlay: map<string, string> = {}
+    overlay["PATH"] = "{fake}:{base_path}"
+    overlay["IDENTITY_FAKE_LOG"] = log.to_string()
+    overlay["IDENTITY_FAKE_EXIT_CODE"] = exit_code
+    overlay["IDENTITY_FAKE_STDOUT"] = fake_stdout
+    overlay["IDENTITY_FAKE_STDERR"] = fake_stderr
+    let request = process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment(overlay).with_timeout(120000)
+    return process.run(request)
+}
+
+function run_identity_with_failure(arguments: list<string>, fake: path, log: path, exit_code: string, fail_program: string) -> result<process_result, error> {
+    let base_path = environment.get_variable("PATH").value_or("")
+    let mutable overlay: map<string, string> = {}
+    overlay["PATH"] = "{fake}:{base_path}"
+    overlay["IDENTITY_FAKE_LOG"] = log.to_string()
+    overlay["IDENTITY_FAKE_EXIT_CODE"] = exit_code
+    overlay["IDENTITY_FAKE_FAIL_PROGRAM"] = fail_program
     let request = process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment(overlay).with_timeout(120000)
     return process.run(request)
 }
@@ -63,7 +116,140 @@ function arguments_logged(log_path: path) -> list<string> {
     return trimmed.split("\n")
 }
 
-function check_apply(name: string, arguments: list<string>, expected: string, fake: path, log: path) -> integer {
+function json_field_text(fields: map<string, json_value>, name: string) -> string {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_string().value_or("")
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function json_field_texts(fields: map<string, json_value>, name: string) -> list<string> {
+    let mutable texts: list<string> = []
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_list() {
+                ok(values) => {
+                    for item in values {
+                        texts.append(item.as_string().value_or(""))
+                    }
+                }
+                error(_) => {
+                    return []
+                }
+            }
+        }
+        error(_) => {
+            return []
+        }
+    }
+    return texts
+}
+
+function json_field_integer(fields: map<string, json_value>, name: string) -> integer {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_integer().value_or(-1)
+        }
+        error(_) => {
+            return -1
+        }
+    }
+}
+
+function json_field_boolean(fields: map<string, json_value>, name: string) -> boolean {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_boolean().value_or(false)
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function decode_map(text: string) -> map<string, json_value> {
+    let mutable result: map<string, json_value> = {}
+    match json.decode(text.trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    result = fields
+                }
+                error(_) => {}
+            }
+        }
+        error(_) => {}
+    }
+    return result
+}
+
+function json_field_map(fields: map<string, json_value>, name: string) -> map<string, json_value> {
+    let mutable result: map<string, json_value> = {}
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_map() {
+                ok(item) => {
+                    result = item
+                }
+                error(_) => {}
+            }
+        }
+        error(_) => {}
+    }
+    return result
+}
+
+function json_field_objects(fields: map<string, json_value>, name: string) -> list<map<string, json_value>> {
+    let mutable result: list<map<string, json_value>> = []
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_list() {
+                ok(entries) => {
+                    for entry in entries {
+                        match entry.as_map() {
+                            ok(item) => {
+                                result.append(item)
+                            }
+                            error(_) => {}
+                        }
+                    }
+                }
+                error(_) => {}
+            }
+        }
+        error(_) => {}
+    }
+    return result
+}
+
+function check_result_document(name: string, output: string, program: string, expected: string, expected_code: integer) -> integer {
+    match json.decode(output.trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    let mutable failures = 0
+                    failures = failures + check(json_field_text(fields, "program") == program, "{name} result program", output)
+                    failures = failures + check(json_field_texts(fields, "arguments").join(" ") == expected, "{name} result arguments", output)
+                    failures = failures + check(json_field_integer(fields, "exit_code") == expected_code, "{name} result exit_code", output)
+                    failures = failures + check(json_field_boolean(fields, "applied"), "{name} result applied", output)
+                    return failures
+                }
+                error(_) => {
+                    return check(false, "{name} result object", output)
+                }
+            }
+        }
+        error(_) => {
+            return check(false, "{name} result decode", output)
+        }
+    }
+}
+
+function check_apply(name: string, arguments: list<string>, program: string, expected: string, machine: boolean, fake: path, log: path) -> integer {
     let outcome = run_identity(arguments, fake, log, "0")
     match outcome {
         ok(completed) => {
@@ -72,6 +258,11 @@ function check_apply(name: string, arguments: list<string>, expected: string, fa
             failures = failures + check(completed.exit_code == 0, "{name} exit", "{completed.exit_code} {completed.standard_error.trim_whitespace()}")
             failures = failures + check(logged.length() == 1, "{name} once", "{logged.length()} invocation(s)")
             failures = failures + check(logged.join("|") == expected, "{name} arguments", logged.join("|"))
+            if machine {
+                failures = failures + check_result_document(name = name, output = completed.standard_output, program = program, expected = expected, expected_code = 0)
+            } else {
+                failures = failures + check(completed.standard_output == "", "{name} silent", completed.standard_output)
+            }
             return failures
         }
         error(failure) => {
@@ -141,37 +332,469 @@ function main() -> integer {
     failures = failures + install_fake(fake / "groupadd", source)
     failures = failures + install_fake(fake / "gpasswd", source)
     failures = failures + install_fake(fake / "groupdel", source)
+    failures = failures + install_fake(fake / "usermod", source)
+    failures = failures + install_fake(fake / "chmod", source)
+    failures = failures + install_fake(fake / "chown", source)
+    failures = failures + install_fixture(program = fake / "getent", source = root_path() / "tests" / "fixtures" / "getent.scs")
 
-    failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply.log")
-    failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply-json.log")
+    failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply.log")
+    failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = true, fake = fake, log = fake / "user-create-apply-json.log")
+    failures = failures + check_apply(name = "user create apply global", arguments = ["--apply", "user", "create", "alice"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply-global.log")
+    failures = failures + check_apply(name = "user delete apply global json", arguments = ["--apply", "--json", "user", "delete", "alice"], program = "userdel", expected = "alice", machine = true, fake = fake, log = fake / "user-delete-apply-global-json.log")
+    failures = failures + check_dry_run(name = "group add dry-run global", arguments = ["--dry-run", "group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run-global.log")
     failures = failures + check_dry_run(name = "user create default", arguments = ["user", "create", "alice"], plan = "useradd", fake = fake, log = fake / "user-create-default.log")
     failures = failures + check_dry_run(name = "user create apply dry-run", arguments = ["user", "create", "alice", "--apply", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-apply-dry-run.log")
     failures = failures + check_dry_run(name = "user create dry-run", arguments = ["user", "create", "alice", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-dry-run.log")
+    let dry_json_outcome = run_identity(arguments = ["user", "create", "alice", "--apply", "--dry-run", "--json"], fake = fake, log = fake / "user-create-apply-dry-run-json.log", exit_code = "7")
+    match dry_json_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and not filesystem.path_exists(fake / "user-create-apply-dry-run-json.log"), "dry-run json skips the fake", completed.standard_error.trim_whitespace())
+            failures = failures + check(completed.standard_output.contains("\"program\":\"useradd\"") and not completed.standard_output.contains("\"applied\""), "dry-run json prints the plan", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "dry-run json run", failure.message)
+        }
+    }
     failures = failures + check_exit_code(name = "user create exit code", arguments = ["user", "create", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-create-exit.log")
+    let exit_json_outcome = run_identity(arguments = ["user", "create", "alice", "--apply", "--json"], fake = fake, log = fake / "user-create-exit-json.log", exit_code = "7")
+    match exit_json_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 7, "json apply propagates the exit code", "{completed.exit_code}")
+            failures = failures + check_result_document(name = "json apply failure", output = completed.standard_output, program = "useradd", expected = "--create-home --shell /bin/bash alice", expected_code = 7)
+        }
+        error(failure) => {
+            failures = failures + check(false, "json apply failure run", failure.message)
+        }
+    }
 
-    failures = failures + check_apply(name = "user delete apply", arguments = ["user", "delete", "alice", "--apply"], expected = "alice", fake = fake, log = fake / "user-delete-apply.log")
-    failures = failures + check_apply(name = "user delete apply json", arguments = ["user", "delete", "alice", "--apply", "--json"], expected = "alice", fake = fake, log = fake / "user-delete-apply-json.log")
+    failures = failures + check_apply(name = "user delete apply", arguments = ["user", "delete", "alice", "--apply"], program = "userdel", expected = "alice", machine = false, fake = fake, log = fake / "user-delete-apply.log")
+    failures = failures + check_apply(name = "user delete apply json", arguments = ["user", "delete", "alice", "--apply", "--json"], program = "userdel", expected = "alice", machine = true, fake = fake, log = fake / "user-delete-apply-json.log")
+    failures = failures + check_apply(name = "user delete purge home apply", arguments = ["user", "delete", "alice", "--purge-home", "--confirm", "--apply"], program = "userdel", expected = "--remove alice", machine = false, fake = fake, log = fake / "user-delete-purge-apply.log")
+    failures = failures + check_apply(name = "user modify apply", arguments = ["user", "modify", "alice", "--shell", "/bin/zsh", "--comment", "Engineer", "--home", "/accounts/alice", "--apply"], program = "usermod", expected = "--shell /bin/zsh --comment Engineer --home /accounts/alice alice", machine = false, fake = fake, log = fake / "user-modify-apply.log")
+    failures = failures + check_apply(name = "user modify apply json", arguments = ["--apply", "--json", "user", "modify", "alice", "--shell", "/bin/zsh"], program = "usermod", expected = "--shell /bin/zsh alice", machine = true, fake = fake, log = fake / "user-modify-apply-json.log")
+    failures = failures + check_apply(name = "user lock apply", arguments = ["user", "lock", "alice", "--apply"], program = "usermod", expected = "--lock alice", machine = false, fake = fake, log = fake / "user-lock-apply.log")
+    failures = failures + check_apply(name = "user unlock apply", arguments = ["user", "unlock", "alice", "--apply"], program = "usermod", expected = "--unlock alice", machine = false, fake = fake, log = fake / "user-unlock-apply.log")
+    failures = failures + check_dry_run(name = "user modify dry-run", arguments = ["user", "modify", "alice", "--shell", "/bin/zsh", "--dry-run"], plan = "usermod --shell /bin/zsh alice", fake = fake, log = fake / "user-modify-dry-run.log")
+    failures = failures + check_exit_code(name = "user modify exit code", arguments = ["user", "modify", "alice", "--shell", "/bin/zsh", "--apply"], expected_code = "7", fake = fake, log = fake / "user-modify-exit.log")
+    failures = failures + check_exit_code(name = "user lock exit code", arguments = ["user", "lock", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-lock-exit.log")
+    failures = failures + check_exit_code(name = "user unlock exit code", arguments = ["user", "unlock", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-unlock-exit.log")
+    failures = failures + check_exit_code(name = "user delete purge exit code", arguments = ["user", "delete", "alice", "--purge-home", "--confirm", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-purge-exit.log")
     failures = failures + check_dry_run(name = "user delete default", arguments = ["user", "delete", "alice"], plan = "userdel", fake = fake, log = fake / "user-delete-default.log")
     failures = failures + check_dry_run(name = "user delete dry-run", arguments = ["user", "delete", "alice", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-dry-run.log")
+    failures = failures + check_dry_run(name = "user delete apply dry-run", arguments = ["user", "delete", "alice", "--apply", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-apply-dry-run.log")
     failures = failures + check_exit_code(name = "user delete exit code", arguments = ["user", "delete", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-exit.log")
 
-    failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-create-apply.log")
-    failures = failures + check_apply(name = "group create apply json", arguments = ["group", "create", "developers", "--apply", "--json"], expected = "developers", fake = fake, log = fake / "group-create-apply-json.log")
+    failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "developers", "--apply"], program = "groupadd", expected = "developers", machine = false, fake = fake, log = fake / "group-create-apply.log")
+    failures = failures + check_apply(name = "group create apply json", arguments = ["group", "create", "developers", "--apply", "--json"], program = "groupadd", expected = "developers", machine = true, fake = fake, log = fake / "group-create-apply-json.log")
+    failures = failures + check_apply(name = "group create apply global", arguments = ["--apply", "group", "create", "developers"], program = "groupadd", expected = "developers", machine = false, fake = fake, log = fake / "group-create-apply-global.log")
     failures = failures + check_dry_run(name = "group create default", arguments = ["group", "create", "developers"], plan = "groupadd", fake = fake, log = fake / "group-create-default.log")
     failures = failures + check_dry_run(name = "group create dry-run", arguments = ["group", "create", "developers", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-dry-run.log")
+    failures = failures + check_dry_run(name = "group create apply dry-run", arguments = ["group", "create", "developers", "--apply", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-apply-dry-run.log")
     failures = failures + check_exit_code(name = "group create exit code", arguments = ["group", "create", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-create-exit.log")
 
-    failures = failures + check_apply(name = "group add apply", arguments = ["group", "add", "alice", "developers", "--apply"], expected = "-a alice developers", fake = fake, log = fake / "group-add-apply.log")
-    failures = failures + check_apply(name = "group add apply json", arguments = ["group", "add", "alice", "developers", "--apply", "--json"], expected = "-a alice developers", fake = fake, log = fake / "group-add-apply-json.log")
+    failures = failures + check_apply(name = "group add apply", arguments = ["group", "add", "alice", "developers", "--apply"], program = "gpasswd", expected = "-a alice developers", machine = false, fake = fake, log = fake / "group-add-apply.log")
+    failures = failures + check_apply(name = "group add apply json", arguments = ["group", "add", "alice", "developers", "--apply", "--json"], program = "gpasswd", expected = "-a alice developers", machine = true, fake = fake, log = fake / "group-add-apply-json.log")
+    failures = failures + check_apply(name = "group add apply global", arguments = ["--apply", "group", "add", "alice", "developers"], program = "gpasswd", expected = "-a alice developers", machine = false, fake = fake, log = fake / "group-add-apply-global.log")
     failures = failures + check_dry_run(name = "group add default", arguments = ["group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-default.log")
     failures = failures + check_dry_run(name = "group add dry-run", arguments = ["group", "add", "alice", "developers", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run.log")
+    failures = failures + check_dry_run(name = "group add apply dry-run", arguments = ["group", "add", "alice", "developers", "--apply", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-apply-dry-run.log")
     failures = failures + check_exit_code(name = "group add exit code", arguments = ["group", "add", "alice", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-add-exit.log")
 
-    failures = failures + check_apply(name = "group delete apply", arguments = ["group", "delete", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-delete-apply.log")
-    failures = failures + check_apply(name = "group delete apply json", arguments = ["group", "delete", "developers", "--apply", "--json"], expected = "developers", fake = fake, log = fake / "group-delete-apply-json.log")
+    failures = failures + check_apply(name = "group delete apply", arguments = ["group", "delete", "developers", "--apply"], program = "groupdel", expected = "developers", machine = false, fake = fake, log = fake / "group-delete-apply.log")
+    failures = failures + check_apply(name = "group delete apply json", arguments = ["group", "delete", "developers", "--apply", "--json"], program = "groupdel", expected = "developers", machine = true, fake = fake, log = fake / "group-delete-apply-json.log")
+    failures = failures + check_apply(name = "group remove apply", arguments = ["group", "remove", "alice", "developers", "--apply"], program = "gpasswd", expected = "-d alice developers", machine = false, fake = fake, log = fake / "group-remove-apply.log")
+    failures = failures + check_dry_run(name = "group remove dry-run", arguments = ["group", "remove", "alice", "developers", "--dry-run"], plan = "gpasswd -d alice developers", fake = fake, log = fake / "group-remove-dry-run.log")
+    failures = failures + check_exit_code(name = "group remove exit code", arguments = ["group", "remove", "alice", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-remove-exit.log")
+    failures = failures + check_apply(name = "group delete apply global", arguments = ["--apply", "group", "delete", "developers"], program = "groupdel", expected = "developers", machine = false, fake = fake, log = fake / "group-delete-apply-global.log")
     failures = failures + check_dry_run(name = "group delete default", arguments = ["group", "delete", "developers"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-default.log")
     failures = failures + check_dry_run(name = "group delete dry-run", arguments = ["group", "delete", "developers", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-dry-run.log")
+    failures = failures + check_dry_run(name = "group delete apply dry-run", arguments = ["group", "delete", "developers", "--apply", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-apply-dry-run.log")
     failures = failures + check_exit_code(name = "group delete exit code", arguments = ["group", "delete", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-delete-exit.log")
+
+    let user_show_machine = run_identity(arguments = ["user", "show", "alice", "--json"], fake = fake, log = fake / "read-user-show.log", exit_code = "0")
+    match user_show_machine {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let user_fields = json_field_map(fields, "user")
+            failures = failures + check(completed.exit_code == 0 and fields.length() > 0 and json_field_integer(fields, "schema_version") == 1, "user show json schema", completed.standard_output)
+            failures = failures + check(json_field_text(user_fields, "name") == "alice" and json_field_integer(user_fields, "uid") == 1000 and json_field_integer(user_fields, "gid") == 1000, "user show json identity", completed.standard_output)
+            failures = failures + check(json_field_text(user_fields, "gecos") == "Alice" and json_field_text(user_fields, "home") == "/accounts/alice" and json_field_text(user_fields, "shell") == "/bin/bash", "user show json details", completed.standard_output)
+            failures = failures + check(not completed.standard_output.contains(":x:") and not completed.standard_output.contains("x:1000"), "user show json omits the password field", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "user show json run", failure.message)
+        }
+    }
+    let user_show_human = run_identity(arguments = ["user", "show", "alice"], fake = fake, log = fake / "read-user-show-human.log", exit_code = "0")
+    match user_show_human {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "alice:1000:1000:Alice:/accounts/alice:/bin/bash", "user show human output", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "user show human run", failure.message)
+        }
+    }
+    let user_list_machine = run_identity(arguments = ["user", "list", "--json"], fake = fake, log = fake / "read-user-list.log", exit_code = "0")
+    match user_list_machine {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let users = json_field_objects(fields, "users")
+            let mutable first_name = ""
+            let mutable second_name = ""
+            if users.length() == 2 {
+                first_name = json_field_text(users[0], "name")
+                second_name = json_field_text(users[1], "name")
+            }
+            failures = failures + check(completed.exit_code == 0 and json_field_integer(fields, "schema_version") == 1 and users.length() == 2, "user list json schema", completed.standard_output)
+            failures = failures + check(first_name == "root" and second_name == "alice", "user list sorts by uid", completed.standard_output)
+            failures = failures + check(not completed.standard_output.contains(":x:") and not completed.standard_output.contains("x:1000"), "user list json omits the password field", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "user list json run", failure.message)
+        }
+    }
+    let user_list_human = run_identity(arguments = ["user", "list"], fake = fake, log = fake / "read-user-list-human.log", exit_code = "0")
+    match user_list_human {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "root:0:0:root:/root:/bin/bash\nalice:1000:1000:Alice:/accounts/alice:/bin/bash", "user list human output", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "user list human run", failure.message)
+        }
+    }
+    let group_show_machine = run_identity(arguments = ["group", "show", "developers", "--json"], fake = fake, log = fake / "read-group-show.log", exit_code = "0")
+    match group_show_machine {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let group_fields = json_field_map(fields, "group")
+            failures = failures + check(completed.exit_code == 0 and json_field_integer(fields, "schema_version") == 1, "group show json schema", completed.standard_output)
+            failures = failures + check(json_field_text(group_fields, "name") == "developers" and json_field_integer(group_fields, "gid") == 2000, "group show json identity", completed.standard_output)
+            failures = failures + check(json_field_texts(group_fields, "members").join(",") == "alice,bob", "group show sorts members", completed.standard_output)
+            failures = failures + check(not completed.standard_output.contains(":x:") and not completed.standard_output.contains("x:2000"), "group show json omits the password field", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "group show json run", failure.message)
+        }
+    }
+    let group_show_human = run_identity(arguments = ["group", "show", "developers"], fake = fake, log = fake / "read-group-show-human.log", exit_code = "0")
+    match group_show_human {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "developers:2000:alice,bob", "group show human output", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "group show human run", failure.message)
+        }
+    }
+    let group_show_empty = run_identity(arguments = ["group", "show", "root", "--json"], fake = fake, log = fake / "read-group-show-root.log", exit_code = "0")
+    match group_show_empty {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let group_fields = json_field_map(fields, "group")
+            failures = failures + check(completed.exit_code == 0 and json_field_texts(group_fields, "members").length() == 0, "group show empty members", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "group show empty members run", failure.message)
+        }
+    }
+    let group_list_machine = run_identity(arguments = ["group", "list", "--json"], fake = fake, log = fake / "read-group-list.log", exit_code = "0")
+    match group_list_machine {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let groups = json_field_objects(fields, "groups")
+            let mutable first_name = ""
+            let mutable second_name = ""
+            if groups.length() == 2 {
+                first_name = json_field_text(groups[0], "name")
+                second_name = json_field_text(groups[1], "name")
+            }
+            failures = failures + check(completed.exit_code == 0 and json_field_integer(fields, "schema_version") == 1 and groups.length() == 2, "group list json schema", completed.standard_output)
+            failures = failures + check(first_name == "root" and second_name == "developers", "group list sorts by gid", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "group list json run", failure.message)
+        }
+    }
+    let group_list_human = run_identity(arguments = ["group", "list"], fake = fake, log = fake / "read-group-list-human.log", exit_code = "0")
+    match group_list_human {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "root:0:\ndevelopers:2000:alice,bob", "group list human output", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "group list human run", failure.message)
+        }
+    }
+    let read_global_json = run_identity(arguments = ["--json", "user", "show", "alice"], fake = fake, log = fake / "read-global-json.log", exit_code = "0")
+    match read_global_json {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let user_fields = json_field_map(fields, "user")
+            failures = failures + check(completed.exit_code == 0 and json_field_text(user_fields, "name") == "alice", "read command accepts global json", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "read global json run", failure.message)
+        }
+    }
+    let read_missing_user = run_identity(arguments = ["user", "show", "ghost"], fake = fake, log = fake / "read-missing-user.log", exit_code = "0")
+    match read_missing_user {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_output == "" and completed.standard_error.contains("user not found: ghost"), "user show refuses a missing user", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "missing user run", failure.message)
+        }
+    }
+    let read_missing_group = run_identity(arguments = ["group", "show", "ghost"], fake = fake, log = fake / "read-missing-group.log", exit_code = "0")
+    match read_missing_group {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_output == "" and completed.standard_error.contains("group not found: ghost"), "group show refuses a missing group", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "missing group run", failure.message)
+        }
+    }
+    let read_broken_user = run_identity(arguments = ["user", "show", "broken"], fake = fake, log = fake / "read-broken-user.log", exit_code = "0")
+    match read_broken_user {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_output == "" and completed.standard_error.contains("cannot parse getent passwd output"), "user show refuses malformed output", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "malformed user run", failure.message)
+        }
+    }
+    let read_broken_group = run_identity(arguments = ["group", "show", "broken"], fake = fake, log = fake / "read-broken-group.log", exit_code = "0")
+    match read_broken_group {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_output == "" and completed.standard_error.contains("cannot parse getent group output"), "group show refuses malformed output", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "malformed group run", failure.message)
+        }
+    }
+    let read_invalid_user = run_identity(arguments = ["user", "show", "bad name"], fake = fake, log = fake / "read-invalid-user.log", exit_code = "0")
+    match read_invalid_user {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("invalid user name"), "user show refuses an invalid name", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "invalid user read run", failure.message)
+        }
+    }
+    let read_invalid_group = run_identity(arguments = ["group", "show", "Bad!"], fake = fake, log = fake / "read-invalid-group.log", exit_code = "0")
+    match read_invalid_group {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("invalid group name"), "group show refuses an invalid name", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "invalid group read run", failure.message)
+        }
+    }
+    let read_apply_refused = run_identity(arguments = ["user", "list", "--apply"], fake = fake, log = fake / "read-apply.log", exit_code = "0")
+    match read_apply_refused {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("unknown option --apply"), "read command refuses apply", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "read apply refused run", failure.message)
+        }
+    }
+
+    let purge_unconfirmed = run_identity(arguments = ["user", "delete", "alice", "--purge-home", "--apply"], fake = fake, log = fake / "purge-unconfirmed.log", exit_code = "0")
+    match purge_unconfirmed {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("needs --confirm") and not filesystem.path_exists(fake / "purge-unconfirmed.log"), "purge home requires confirm", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "purge confirm run", failure.message)
+        }
+    }
+    let delete_missing = run_identity(arguments = ["user", "delete", "ghost", "--apply"], fake = fake, log = fake / "delete-missing.log", exit_code = "0")
+    match delete_missing {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("user not found: ghost") and not filesystem.path_exists(fake / "delete-missing.log"), "user delete prechecks existence", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "delete missing run", failure.message)
+        }
+    }
+    let group_delete_missing = run_identity(arguments = ["group", "delete", "ghost", "--apply"], fake = fake, log = fake / "group-delete-missing.log", exit_code = "0")
+    match group_delete_missing {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("group not found: ghost") and not filesystem.path_exists(fake / "group-delete-missing.log"), "group delete prechecks existence", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "group delete missing run", failure.message)
+        }
+    }
+    let permission_log = fake / "permission-apply.log"
+    let permission_apply = run_identity(arguments = ["permission", "set", "/accounts/alice", "--mode", "0755", "--owner", "alice", "--group", "developers", "--apply"], fake = fake, log = permission_log, exit_code = "0")
+    match permission_apply {
+        ok(completed) => {
+            let logged = arguments_logged(permission_log)
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output == "" and logged.length() == 2 and logged[0] == "alice:developers /accounts/alice" and logged[1] == "0755 /accounts/alice", "permission apply runs chown then chmod", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission apply run", failure.message)
+        }
+    }
+    let permission_json_log = fake / "permission-apply-json.log"
+    let permission_json_apply = run_identity(arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply", "--json"], fake = fake, log = permission_json_log, exit_code = "0")
+    match permission_json_apply {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"schema_version\":1") and completed.standard_output.contains("\"applied\":true") and completed.standard_output.contains("\"program\":\"chmod\""), "permission apply json result", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission json apply run", failure.message)
+        }
+    }
+    let policy_file = fake / "policy.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755","owner":"alice"}]}""", policy_file).ignore_error()
+    let policy_log = fake / "policy-apply.log"
+    let policy_apply = run_identity(arguments = ["policy", "apply", policy_file.to_string(), "--apply"], fake = fake, log = policy_log, exit_code = "0")
+    match policy_apply {
+        ok(completed) => {
+            let logged = arguments_logged(policy_log)
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 3 and logged[0] == "developers" and logged[1] == "alice /accounts/alice" and logged[2] == "0755 /accounts/alice", "policy apply runs commands in order", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy apply run", failure.message)
+        }
+    }
+    failures = failures + check_dry_run(name = "policy apply dry-run", arguments = ["policy", "apply", policy_file.to_string(), "--apply", "--dry-run"], plan = "groupadd developers", fake = fake, log = fake / "policy-dry-run.log")
+    let policy_json_log = fake / "policy-apply-json.log"
+    let policy_apply_json = run_identity(arguments = ["policy", "apply", policy_file.to_string(), "--apply", "--json"], fake = fake, log = policy_json_log, exit_code = "0")
+    match policy_apply_json {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let commands = json_field_objects(fields, "commands")
+            failures = failures + check(completed.exit_code == 0 and json_field_integer(fields, "schema_version") == 1 and commands.length() == 3, "policy apply json result document", completed.standard_output)
+            failures = failures + check(commands.length() == 3 and json_field_boolean(commands[0], "applied") and json_field_integer(commands[0], "exit_code") == 0, "policy apply json per-command result", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy apply json run", failure.message)
+        }
+    }
+    failures = failures + check_dry_run(name = "permission dry-run", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply", "--dry-run"], plan = "chmod 0644 /accounts/alice", fake = fake, log = fake / "permission-dry-run.log")
+    failures = failures + check_exit_code(name = "permission exit code", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply"], expected_code = "7", fake = fake, log = fake / "permission-exit.log")
+    let policy_stop_file = fake / "policy-stop.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755"},{"kind":"group delete","name":"developers"}]}""", policy_stop_file).ignore_error()
+    let policy_stop_log = fake / "policy-stop.log"
+    let policy_stop = run_identity_with_failure(arguments = ["policy", "apply", policy_stop_file.to_string(), "--apply", "--json"], fake = fake, log = policy_stop_log, exit_code = "0", fail_program = "chmod")
+    match policy_stop {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let commands = json_field_objects(fields, "commands")
+            let logged = arguments_logged(policy_stop_log)
+            failures = failures + check(completed.exit_code == 9 and logged.length() == 2 and logged[0] == "developers" and logged[1] == "0755 /accounts/alice", "policy stops on first failure", completed.standard_error.trim_whitespace())
+            failures = failures + check(commands.length() == 2 and json_field_integer(commands[0], "exit_code") == 0 and json_field_integer(commands[1], "exit_code") == 9, "policy failure json reports per-command status", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy stop run", failure.message)
+        }
+    }
+    let permission_stop_log = fake / "permission-stop.log"
+    let permission_stop = run_identity_with_failure(arguments = ["permission", "set", "/accounts/alice", "--owner", "alice", "--mode", "0755", "--apply", "--json"], fake = fake, log = permission_stop_log, exit_code = "0", fail_program = "chown")
+    match permission_stop {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let commands = json_field_objects(fields, "commands")
+            let logged = arguments_logged(permission_stop_log)
+            failures = failures + check(completed.exit_code == 9 and logged.length() == 1 and logged[0] == "alice /accounts/alice", "permission stops on chown failure before chmod", completed.standard_error.trim_whitespace())
+            failures = failures + check(commands.length() == 1 and json_field_integer(commands[0], "exit_code") == 9, "permission failure json reports per-command status", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission stop run", failure.message)
+        }
+    }
+    let restricted = fake / "restricted"
+    filesystem.make_directory_tree(restricted).ignore_error()
+    let mutable scripts_link = "scripts".to_path()
+    match process.find_program_path("scripts") {
+        ok(found) => {
+            scripts_link = found
+        }
+        error(failure) => {
+            failures = failures + check(false, "preflight scripts lookup", failure.message)
+        }
+    }
+    filesystem.make_symbolic_link(target_path = scripts_link, link_path = restricted / "scripts").ignore_error()
+    failures = failures + install_fake(restricted / "groupadd", source)
+    let preflight_log = fake / "preflight.log"
+    let mutable preflight_overlay: map<string, string> = {}
+    preflight_overlay["PATH"] = restricted.to_string()
+    preflight_overlay["IDENTITY_FAKE_LOG"] = preflight_log.to_string()
+    preflight_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    let preflight = process.run(process.request("./scripts/bin/identity.scs", ["policy", "apply", policy_stop_file.to_string(), "--apply"]).with_working_directory(root_path()).with_environment(preflight_overlay).with_timeout(120000))
+    match preflight {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("chmod is not on PATH") and not filesystem.path_exists(preflight_log), "policy preflights every tool before running any action", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy preflight run", failure.message)
+        }
+    }
+    let bad_dir = fake / "bad"
+    filesystem.make_directory_tree(bad_dir).ignore_error()
+    let bad_chown = bad_dir / "chown"
+    filesystem.write_file_overwrite("#!/no-such-interpreter\n", bad_chown).ignore_error()
+    filesystem.set_permissions(bad_chown, 0o755).ignore_error()
+    let partial_policy = fake / "policy-partial.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","owner":"alice"}]}""", partial_policy).ignore_error()
+    let partial_log = fake / "partial.log"
+    let partial_base_path = environment.get_variable("PATH").value_or("")
+    let mutable partial_overlay: map<string, string> = {}
+    partial_overlay["PATH"] = "{bad_dir}:{fake}:{partial_base_path}"
+    partial_overlay["IDENTITY_FAKE_LOG"] = partial_log.to_string()
+    partial_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    let partial = process.run(process.request("./scripts/bin/identity.scs", ["policy", "apply", partial_policy.to_string(), "--apply", "--json"]).with_working_directory(root_path()).with_environment(partial_overlay).with_timeout(120000))
+    match partial {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let commands = json_field_objects(fields, "commands")
+            failures = failures + check(completed.exit_code == 2 and commands.length() == 1 and json_field_text(commands[0], "program") == "groupadd" and completed.standard_error != "", "machine launch failure emits a partial result document", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy partial launch run", failure.message)
+        }
+    }
+    let audit_log = fake / "audit.log"
+    let audit_base_path = environment.get_variable("PATH").value_or("")
+    let mutable audit_overlay: map<string, string> = {}
+    audit_overlay["PATH"] = "{fake}:{audit_base_path}"
+    audit_overlay["IDENTITY_FAKE_LOG"] = (fake / "audit-fake.log").to_string()
+    audit_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    audit_overlay["IDENTITY_AUDIT_LOG"] = audit_log.to_string()
+    let audit_run = process.run(process.request("./scripts/bin/identity.scs", ["user", "create", "alice", "--apply"]).with_working_directory(root_path()).with_environment(audit_overlay).with_timeout(120000))
+    match audit_run {
+        ok(completed) => {
+            let audit_text = filesystem.read_file(audit_log).value_or("")
+            failures = failures + check(completed.exit_code == 0 and audit_text.contains("\"program\":\"useradd\"") and audit_text.contains("\"exit_code\":0") and audit_text.contains("\"applied\":true"), "audit log records applied command", audit_text)
+        }
+        error(failure) => {
+            failures = failures + check(false, "audit log run", failure.message)
+        }
+    }
+    let stream_human_log = fake / "stream-human.log"
+    let stream_human = run_identity_with_streams(arguments = ["user", "create", "alice", "--apply"], fake = fake, log = stream_human_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
+    match stream_human {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "tool out" and completed.standard_error.trim_whitespace() == "tool err", "human apply inherits tool streams", "{completed.standard_output} {completed.standard_error}")
+            failures = failures + check(arguments_logged(stream_human_log).join("|") == "--create-home --shell /bin/bash alice", "human apply streams invocation", arguments_logged(stream_human_log).join("|"))
+        }
+        error(failure) => {
+            failures = failures + check(false, "human apply streams run", failure.message)
+        }
+    }
+    let stream_machine_log = fake / "stream-machine.log"
+    let stream_machine = run_identity_with_streams(arguments = ["user", "create", "alice", "--apply", "--json"], fake = fake, log = stream_machine_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
+    match stream_machine {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and not completed.standard_output.contains("tool out") and completed.standard_error.contains("tool out") and completed.standard_error.contains("tool err"), "json apply forwards tool streams to stderr", "{completed.standard_output} {completed.standard_error}")
+            failures = failures + check_result_document(name = "json apply streams", output = completed.standard_output, program = "useradd", expected = "--create-home --shell /bin/bash alice", expected_code = 0)
+        }
+        error(failure) => {
+            failures = failures + check(false, "json apply streams run", failure.message)
+        }
+    }
 
     let prefix = fake / "bin"
     let install = process.run(process.request("./tools/install.scs", ["--prefix", prefix.to_string()]).with_timeout(120000))
@@ -194,6 +817,181 @@ function main() -> integer {
             failures = failures + check(false, "install launcher", failure.message)
         }
     }
+    let installed_help_outcome = process.run(process.request("identity", ["--help"]).with_environment({"PATH": installed_path}).with_timeout(120000))
+    match installed_help_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("identity [--apply] [--dry-run] [--json] user create"), "install runs --help", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "install --help", failure.message)
+        }
+    }
+    let installed_describe_outcome = process.run(process.request("identity", ["describe"]).with_environment({"PATH": installed_path}).with_timeout(120000))
+    match installed_describe_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"name\":\"user create\"") and completed.standard_output.contains("\"name\":\"permission set\""), "install runs describe", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "install describe", failure.message)
+        }
+    }
+    let installed_json_outcome = process.run(process.request("identity", ["--json", "user", "create", "alice"]).with_environment({"PATH": installed_path}).with_timeout(120000))
+    match installed_json_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"program\":\"useradd\""), "install runs global json render", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "install global json render", failure.message)
+        }
+    }
+    let installed_apply_log = fake / "installed-apply.log"
+    let installed_apply = process.run(process.request("identity", ["--apply", "user", "create", "alice"]).with_environment({"PATH": "{prefix}:{fake}:{base_path}", "IDENTITY_FAKE_LOG": installed_apply_log.to_string(), "IDENTITY_FAKE_EXIT_CODE": "0"}).with_timeout(120000))
+    match installed_apply {
+        ok(completed) => {
+            let plugged = arguments_logged(installed_apply_log)
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output == "" and plugged.length() == 1 and plugged[0] == "--create-home --shell /bin/bash alice", "install applies through the fake", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "install apply", failure.message)
+        }
+    }
+
+    let package_handle = match filesystem.create_temporary_directory("identity-package") {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL package directory: {failure.message}")
+            fake_handle.release().ignore_error()
+            return 1
+        }
+    }
+    let package_root = match package_handle.path() {
+        ok(directory) => {
+            directory
+        }
+        error(failure) => {
+            io.write_standard_error_line("FAIL package path: {failure.message}")
+            package_handle.release().ignore_error()
+            fake_handle.release().ignore_error()
+            return 1
+        }
+    }
+    let install_text = filesystem.read_file(root_path() / "debian" / "identity.install").value_or("")
+    let mutable install_failures = 0
+    for line in install_text.lines() {
+        let trimmed = line.trim_whitespace()
+        if trimmed != "" {
+            let mutable parts: list<string> = []
+            for part in trimmed.split(" ") {
+                if part != "" {
+                    parts.append(part)
+                }
+            }
+            if parts.length() == 2 {
+                let source_path = root_path() / parts[0]
+                let destination_root = package_root / parts[1]
+                filesystem.make_directory_tree(destination_root).ignore_error()
+                match filesystem.list_directory(source_path) {
+                    ok(_) => {
+                        match filesystem.copy_directory_tree(source_path = source_path, destination_path = destination_root / source_path.base_name()) {
+                            ok(_) => {}
+                            error(failure) => {
+                                install_failures = install_failures + check(false, "package copy directory {parts[0]}", failure.message)
+                            }
+                        }
+                    }
+                    error(_) => {
+                        match filesystem.copy_file_overwrite(source_path = source_path, destination_path = destination_root / source_path.base_name()) {
+                            ok(_) => {}
+                            error(failure) => {
+                                install_failures = install_failures + check(false, "package copy file {parts[0]}", failure.message)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    failures = failures + install_failures
+    let package_entry_scs = package_root / "usr" / "lib" / "identity" / "bin" / "identity.scs"
+    let package_entry = package_root / "usr" / "lib" / "identity" / "bin" / "identity"
+    match filesystem.copy_file_overwrite(source_path = package_entry_scs, destination_path = package_entry) {
+        ok(_) => {
+            filesystem.set_permissions(package_entry, 0o755).ignore_error()
+            filesystem.remove_file(package_entry_scs).ignore_error()
+        }
+        error(failure) => {
+            failures = failures + check(false, "package rename entry", failure.message)
+        }
+    }
+    let source_commands = root_path() / "scripts" / "commands"
+    let package_commands = package_root / "usr" / "lib" / "identity" / "commands"
+    match filesystem.glob(source_commands, "**/*.scs") {
+        ok(command_files) => {
+            let source_prefix = source_commands.to_string() + "/"
+            let mutable missing_commands = 0
+            for command_file in command_files {
+                let relative = command_file.to_string().strip_prefix(source_prefix)
+                if not filesystem.path_exists(package_commands / relative) {
+                    missing_commands = missing_commands + 1
+                    failures = failures + check(false, "package contains command {relative}", relative)
+                }
+            }
+            failures = failures + check(command_files.length() == 18 and missing_commands == 0, "package holds every command file", "{command_files.length()} source, {missing_commands} missing")
+        }
+        error(failure) => {
+            failures = failures + check(false, "package command glob", failure.message)
+        }
+    }
+    let package_help = process.run(process.request(package_entry.to_string(), ["--help"]).with_environment({"PATH": base_path}).with_timeout(120000))
+    match package_help {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("identity [--apply] [--dry-run] [--json] user create"), "package tree runs --help", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "package --help", failure.message)
+        }
+    }
+    let package_describe = process.run(process.request(package_entry.to_string(), ["describe"]).with_environment({"PATH": base_path}).with_timeout(120000))
+    match package_describe {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.contains("\"name\":\"permission set\"") and completed.standard_output.contains("\"name\":\"policy apply\""), "package tree runs describe", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "package describe", failure.message)
+        }
+    }
+    let package_render = process.run(process.request(package_entry.to_string(), ["user", "create", "alice"]).with_environment({"PATH": base_path}).with_timeout(120000))
+    match package_render {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "package tree renders a plan", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "package render", failure.message)
+        }
+    }
+    let package_policy = process.run(process.request(package_entry.to_string(), ["policy", "plan", "/tmp/missing-policy.json"]).with_environment({"PATH": base_path}).with_timeout(120000))
+    match package_policy {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("cannot read policy file"), "package tree refuses a missing policy file", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "package policy", failure.message)
+        }
+    }
+    let manpages_text = filesystem.read_file(root_path() / "debian" / "identity.manpages").value_or("")
+    failures = failures + check(manpages_text.trim_whitespace() == "debian/identity.1", "package declares the man page", manpages_text)
+    let package_man = package_root / "usr" / "share" / "man" / "man1" / "identity.1"
+    filesystem.make_directory_tree(package_man.parent()).ignore_error()
+    match filesystem.copy_file_overwrite(source_path = root_path() / "debian" / "identity.1", destination_path = package_man) {
+        ok(_) => {}
+        error(failure) => {
+            failures = failures + check(false, "package man copy", failure.message)
+        }
+    }
+    failures = failures + check(filesystem.path_exists(package_man) and filesystem.read_file(package_man).value_or("").contains("user create"), "package tree holds the man page", package_man.to_string())
+    package_handle.release().ignore_error()
 
     let empty_handle = match filesystem.create_temporary_directory("identity-empty-path") {
         ok(directory) => {
@@ -223,6 +1021,32 @@ function main() -> integer {
         }
         error(failure) => {
             failures = failures + check(false, "apply refuses a missing tool run", failure.message)
+        }
+    }
+    let missing_cases: list<list<string>> = [
+        ["user", "delete", "alice", "--apply"],
+        ["group", "create", "developers", "--apply"],
+        ["group", "add", "alice", "developers", "--apply"],
+        ["group", "delete", "developers", "--apply"]
+    ]
+    for arguments in missing_cases {
+        let outcome = process.run(process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment({"PATH": empty_path.to_string()}).with_timeout(120000))
+        match outcome {
+            ok(completed) => {
+                failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("not on PATH"), "apply refuses missing tool [{arguments.join(" ")}]", completed.standard_error.trim_whitespace())
+            }
+            error(failure) => {
+                failures = failures + check(false, "apply refuses missing tool run [{arguments.join(" ")}]", failure.message)
+            }
+        }
+    }
+    let missing_getent = process.run(process.request("./scripts/bin/identity.scs", ["user", "list"]).with_working_directory(root_path()).with_environment({"PATH": empty_path.to_string()}).with_timeout(120000))
+    match missing_getent {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("getent is not on PATH"), "read command refuses a missing getent", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "read command missing getent run", failure.message)
         }
     }
     empty_handle.release().ignore_error()

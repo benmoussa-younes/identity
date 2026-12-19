@@ -1,0 +1,42 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../../modules/catalogue.scs" as catalogue
+import "../../modules/cli.scs" as command_line
+import "../../modules/permission.scs" as permission
+import "../../modules/policy.scs" as policy
+
+let definition = catalogue.policy_plan_definition()
+let parsed = command_line.parse_or_exit(definition, process.arguments())
+let file_option = command_line.optional_path(parsed, "file")
+let mutable file_text = ""
+match file_option {
+    some(value) => {
+        file_text = value.to_string()
+    }
+    none => {}
+}
+if not permission.path_valid(file_text) {
+    command_line.refuse("invalid path")
+}
+let mutable contents = ""
+match filesystem.read_file_bounded(file_text.to_path(), 1048576) {
+    ok(text) => {
+        contents = text
+    }
+    error(_) => {
+        command_line.refuse("cannot read policy file or file is too large")
+    }
+}
+let mutable rows: list<list<string>> = []
+match policy.plans_from_text(contents) {
+    ok(entries) => {
+        rows = entries
+    }
+    error(message) => {
+        command_line.refuse(message)
+    }
+}
+let plans = command_line.plans_from_rows(rows)
+command_line.print_commands(plans, parsed)
