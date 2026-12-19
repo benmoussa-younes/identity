@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/benmoussa-younes/identity/compare/0.2.0...0.3.0) - 2026-12-19
+
 ### Added
 
 - Read-only NSS inventory: `identity user list`, `identity user show`,
@@ -236,4 +238,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A failed check reports the standard output when the standard error is empty,
   so a `reuse` or `mdformat` failure names its cause.
 
-[unreleased]: https://github.com/benmoussa-younes/identity/compare/0.2.0...HEAD
+[unreleased]: https://github.com/benmoussa-younes/identity/compare/0.3.0...HEAD

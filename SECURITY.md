@@ -18,7 +18,7 @@ reproduction without a real credential, and the impact you believe it has.
 
 ## Supported versions
 
-The current `0.2.x` line is supported. A fix ships on `main` after the gate; an
+The current `0.3.x` line is supported. A fix ships on `main` after the gate; an
 older line is not maintained.
 
 ## Trusted PATH
