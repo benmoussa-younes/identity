@@ -4,6 +4,7 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/inventory.scs" as inventory
 import "../../modules/group.scs" as group
 import "../../modules/user.scs" as user
 
@@ -32,6 +33,17 @@ match command_line.optional_text(parsed, "groups") {
 
 let creation_arguments = user.creation_arguments(name = name, shell = shell, groups = groups)
 if command_line.apply_requested(parsed) {
+    command_line.ensure_trusted("useradd")
+    match inventory.lookup_user(name) {
+        ok(_) => {
+            command_line.refuse("user already exists: {name}")
+        }
+        error(message) => {
+            if not message.contains("not found") {
+                command_line.refuse(message)
+            }
+        }
+    }
     command_line.run_program(program = "useradd", arguments = creation_arguments, parsed = parsed)
 }
 command_line.print_plan("useradd", creation_arguments, parsed)

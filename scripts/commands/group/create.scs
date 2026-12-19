@@ -4,6 +4,7 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/inventory.scs" as inventory
 import "../../modules/group.scs" as group
 
 let definition = catalogue.group_create_definition()
@@ -15,6 +16,17 @@ if not group.name_valid(name) {
 
 let creation_arguments = group.creation_arguments(name)
 if command_line.apply_requested(parsed) {
+    command_line.ensure_trusted("groupadd")
+    match inventory.lookup_group(name) {
+        ok(_) => {
+            command_line.refuse("group already exists: {name}")
+        }
+        error(message) => {
+            if not message.contains("not found") {
+                command_line.refuse(message)
+            }
+        }
+    }
     command_line.run_program(program = "groupadd", arguments = creation_arguments, parsed = parsed)
 }
 command_line.print_plan("groupadd", creation_arguments, parsed)

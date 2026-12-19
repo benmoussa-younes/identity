@@ -338,15 +338,15 @@ function main() -> integer {
     failures = failures + install_fixture(program = fake / "getent", source = root_path() / "tests" / "fixtures" / "getent.scs")
     failures = failures + install_fixture(program = fake / "pgrep", source = root_path() / "tests" / "fixtures" / "pgrep.scs")
 
-    failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply.log")
-    failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = true, fake = fake, log = fake / "user-create-apply-json.log")
-    failures = failures + check_apply(name = "user create apply global", arguments = ["--apply", "user", "create", "alice"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply-global.log")
+    failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "newuser", "--apply"], program = "useradd", expected = "--create-home --shell /bin/bash newuser", machine = false, fake = fake, log = fake / "user-create-apply.log")
+    failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "newuser", "--apply", "--json"], program = "useradd", expected = "--create-home --shell /bin/bash newuser", machine = true, fake = fake, log = fake / "user-create-apply-json.log")
+    failures = failures + check_apply(name = "user create apply global", arguments = ["--apply", "user", "create", "newuser"], program = "useradd", expected = "--create-home --shell /bin/bash newuser", machine = false, fake = fake, log = fake / "user-create-apply-global.log")
     failures = failures + check_apply(name = "user delete apply global json", arguments = ["--apply", "--json", "user", "delete", "alice"], program = "userdel", expected = "alice", machine = true, fake = fake, log = fake / "user-delete-apply-global-json.log")
     failures = failures + check_dry_run(name = "group add dry-run global", arguments = ["--dry-run", "group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run-global.log")
     failures = failures + check_dry_run(name = "user create default", arguments = ["user", "create", "alice"], plan = "useradd", fake = fake, log = fake / "user-create-default.log")
-    failures = failures + check_dry_run(name = "user create apply dry-run", arguments = ["user", "create", "alice", "--apply", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-apply-dry-run.log")
+    failures = failures + check_dry_run(name = "user create apply dry-run", arguments = ["user", "create", "newuser", "--apply", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-apply-dry-run.log")
     failures = failures + check_dry_run(name = "user create dry-run", arguments = ["user", "create", "alice", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-dry-run.log")
-    let dry_json_outcome = run_identity(arguments = ["user", "create", "alice", "--apply", "--dry-run", "--json"], fake = fake, log = fake / "user-create-apply-dry-run-json.log", exit_code = "7")
+    let dry_json_outcome = run_identity(arguments = ["user", "create", "newuser", "--apply", "--dry-run", "--json"], fake = fake, log = fake / "user-create-apply-dry-run-json.log", exit_code = "7")
     match dry_json_outcome {
         ok(completed) => {
             failures = failures + check(completed.exit_code == 0 and not filesystem.path_exists(fake / "user-create-apply-dry-run-json.log"), "dry-run json skips the fake", completed.standard_error.trim_whitespace())
@@ -356,12 +356,12 @@ function main() -> integer {
             failures = failures + check(false, "dry-run json run", failure.message)
         }
     }
-    failures = failures + check_exit_code(name = "user create exit code", arguments = ["user", "create", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-create-exit.log")
-    let exit_json_outcome = run_identity(arguments = ["user", "create", "alice", "--apply", "--json"], fake = fake, log = fake / "user-create-exit-json.log", exit_code = "7")
+    failures = failures + check_exit_code(name = "user create exit code", arguments = ["user", "create", "newuser", "--apply"], expected_code = "7", fake = fake, log = fake / "user-create-exit.log")
+    let exit_json_outcome = run_identity(arguments = ["user", "create", "newuser", "--apply", "--json"], fake = fake, log = fake / "user-create-exit-json.log", exit_code = "7")
     match exit_json_outcome {
         ok(completed) => {
             failures = failures + check(completed.exit_code == 7, "json apply propagates the exit code", "{completed.exit_code}")
-            failures = failures + check_result_document(name = "json apply failure", output = completed.standard_output, program = "useradd", expected = "--create-home --shell /bin/bash alice", expected_code = 7)
+            failures = failures + check_result_document(name = "json apply failure", output = completed.standard_output, program = "useradd", expected = "--create-home --shell /bin/bash newuser", expected_code = 7)
         }
         error(failure) => {
             failures = failures + check(false, "json apply failure run", failure.message)
@@ -385,13 +385,13 @@ function main() -> integer {
     failures = failures + check_dry_run(name = "user delete apply dry-run", arguments = ["user", "delete", "alice", "--apply", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-apply-dry-run.log")
     failures = failures + check_exit_code(name = "user delete exit code", arguments = ["user", "delete", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-exit.log")
 
-    failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "developers", "--apply"], program = "groupadd", expected = "developers", machine = false, fake = fake, log = fake / "group-create-apply.log")
-    failures = failures + check_apply(name = "group create apply json", arguments = ["group", "create", "developers", "--apply", "--json"], program = "groupadd", expected = "developers", machine = true, fake = fake, log = fake / "group-create-apply-json.log")
-    failures = failures + check_apply(name = "group create apply global", arguments = ["--apply", "group", "create", "developers"], program = "groupadd", expected = "developers", machine = false, fake = fake, log = fake / "group-create-apply-global.log")
+    failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "newgroup", "--apply"], program = "groupadd", expected = "newgroup", machine = false, fake = fake, log = fake / "group-create-apply.log")
+    failures = failures + check_apply(name = "group create apply json", arguments = ["group", "create", "newgroup", "--apply", "--json"], program = "groupadd", expected = "newgroup", machine = true, fake = fake, log = fake / "group-create-apply-json.log")
+    failures = failures + check_apply(name = "group create apply global", arguments = ["--apply", "group", "create", "newgroup"], program = "groupadd", expected = "newgroup", machine = false, fake = fake, log = fake / "group-create-apply-global.log")
     failures = failures + check_dry_run(name = "group create default", arguments = ["group", "create", "developers"], plan = "groupadd", fake = fake, log = fake / "group-create-default.log")
     failures = failures + check_dry_run(name = "group create dry-run", arguments = ["group", "create", "developers", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-dry-run.log")
-    failures = failures + check_dry_run(name = "group create apply dry-run", arguments = ["group", "create", "developers", "--apply", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-apply-dry-run.log")
-    failures = failures + check_exit_code(name = "group create exit code", arguments = ["group", "create", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-create-exit.log")
+    failures = failures + check_dry_run(name = "group create apply dry-run", arguments = ["group", "create", "newgroup", "--apply", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-apply-dry-run.log")
+    failures = failures + check_exit_code(name = "group create exit code", arguments = ["group", "create", "newgroup", "--apply"], expected_code = "7", fake = fake, log = fake / "group-create-exit.log")
 
     failures = failures + check_apply(name = "group add apply", arguments = ["group", "add", "alice", "developers", "--apply"], program = "gpasswd", expected = "-a alice developers", machine = false, fake = fake, log = fake / "group-add-apply.log")
     failures = failures + check_apply(name = "group add apply json", arguments = ["group", "add", "alice", "developers", "--apply", "--json"], program = "gpasswd", expected = "-a alice developers", machine = true, fake = fake, log = fake / "group-add-apply-json.log")
@@ -626,6 +626,24 @@ function main() -> integer {
             failures = failures + check(false, "group delete missing run", failure.message)
         }
     }
+    let user_conflict = run_identity(arguments = ["user", "create", "alice", "--apply"], fake = fake, log = fake / "user-conflict.log", exit_code = "0")
+    match user_conflict {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("user already exists: alice") and not filesystem.path_exists(fake / "user-conflict.log"), "user create prechecks name conflict", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "user conflict run", failure.message)
+        }
+    }
+    let group_conflict = run_identity(arguments = ["group", "create", "developers", "--apply"], fake = fake, log = fake / "group-conflict.log", exit_code = "0")
+    match group_conflict {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("group already exists: developers") and not filesystem.path_exists(fake / "group-conflict.log"), "group create prechecks name conflict", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "group conflict run", failure.message)
+        }
+    }
     let busy_base = environment.get_variable("PATH").value_or("")
     let mutable busy_overlay: map<string, string> = {}
     busy_overlay["PATH"] = "{fake}:{busy_base}"
@@ -779,7 +797,7 @@ function main() -> integer {
     audit_overlay["IDENTITY_FAKE_LOG"] = (fake / "audit-fake.log").to_string()
     audit_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
     audit_overlay["IDENTITY_AUDIT_LOG"] = audit_log.to_string()
-    let audit_run = process.run(process.request("./scripts/bin/identity.scs", ["user", "create", "alice", "--apply"]).with_working_directory(root_path()).with_environment(audit_overlay).with_timeout(120000))
+    let audit_run = process.run(process.request("./scripts/bin/identity.scs", ["user", "create", "newuser", "--apply"]).with_working_directory(root_path()).with_environment(audit_overlay).with_timeout(120000))
     match audit_run {
         ok(completed) => {
             let audit_text = filesystem.read_file(audit_log).value_or("")
@@ -790,22 +808,22 @@ function main() -> integer {
         }
     }
     let stream_human_log = fake / "stream-human.log"
-    let stream_human = run_identity_with_streams(arguments = ["user", "create", "alice", "--apply"], fake = fake, log = stream_human_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
+    let stream_human = run_identity_with_streams(arguments = ["user", "create", "newuser", "--apply"], fake = fake, log = stream_human_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
     match stream_human {
         ok(completed) => {
             failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "tool out" and completed.standard_error.trim_whitespace() == "tool err", "human apply inherits tool streams", "{completed.standard_output} {completed.standard_error}")
-            failures = failures + check(arguments_logged(stream_human_log).join("|") == "--create-home --shell /bin/bash alice", "human apply streams invocation", arguments_logged(stream_human_log).join("|"))
+            failures = failures + check(arguments_logged(stream_human_log).join("|") == "--create-home --shell /bin/bash newuser", "human apply streams invocation", arguments_logged(stream_human_log).join("|"))
         }
         error(failure) => {
             failures = failures + check(false, "human apply streams run", failure.message)
         }
     }
     let stream_machine_log = fake / "stream-machine.log"
-    let stream_machine = run_identity_with_streams(arguments = ["user", "create", "alice", "--apply", "--json"], fake = fake, log = stream_machine_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
+    let stream_machine = run_identity_with_streams(arguments = ["user", "create", "newuser", "--apply", "--json"], fake = fake, log = stream_machine_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
     match stream_machine {
         ok(completed) => {
             failures = failures + check(completed.exit_code == 0 and not completed.standard_output.contains("tool out") and completed.standard_error.contains("tool out") and completed.standard_error.contains("tool err"), "json apply forwards tool streams to stderr", "{completed.standard_output} {completed.standard_error}")
-            failures = failures + check_result_document(name = "json apply streams", output = completed.standard_output, program = "useradd", expected = "--create-home --shell /bin/bash alice", expected_code = 0)
+            failures = failures + check_result_document(name = "json apply streams", output = completed.standard_output, program = "useradd", expected = "--create-home --shell /bin/bash newuser", expected_code = 0)
         }
         error(failure) => {
             failures = failures + check(false, "json apply streams run", failure.message)
@@ -861,11 +879,11 @@ function main() -> integer {
         }
     }
     let installed_apply_log = fake / "installed-apply.log"
-    let installed_apply = process.run(process.request("identity", ["--apply", "user", "create", "alice"]).with_environment({"PATH": "{prefix}:{fake}:{base_path}", "IDENTITY_FAKE_LOG": installed_apply_log.to_string(), "IDENTITY_FAKE_EXIT_CODE": "0"}).with_timeout(120000))
+    let installed_apply = process.run(process.request("identity", ["--apply", "user", "create", "newuser"]).with_environment({"PATH": "{prefix}:{fake}:{base_path}", "IDENTITY_FAKE_LOG": installed_apply_log.to_string(), "IDENTITY_FAKE_EXIT_CODE": "0"}).with_timeout(120000))
     match installed_apply {
         ok(completed) => {
             let plugged = arguments_logged(installed_apply_log)
-            failures = failures + check(completed.exit_code == 0 and completed.standard_output == "" and plugged.length() == 1 and plugged[0] == "--create-home --shell /bin/bash alice", "install applies through the fake", completed.standard_error.trim_whitespace())
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output == "" and plugged.length() == 1 and plugged[0] == "--create-home --shell /bin/bash newuser", "install applies through the fake", completed.standard_error.trim_whitespace())
         }
         error(failure) => {
             failures = failures + check(false, "install apply", failure.message)
@@ -1030,7 +1048,7 @@ function main() -> integer {
             return 1
         }
     }
-    let missing = process.run(process.request("./scripts/bin/identity.scs", ["user", "create", "alice", "--apply"]).with_working_directory(root_path()).with_environment({"PATH": empty_path.to_string()}).with_timeout(120000))
+    let missing = process.run(process.request("./scripts/bin/identity.scs", ["user", "create", "newuser", "--apply"]).with_working_directory(root_path()).with_environment({"PATH": empty_path.to_string()}).with_timeout(120000))
     match missing {
         ok(completed) => {
             failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("not on PATH"), "apply refuses a missing tool", completed.standard_error.trim_whitespace())
@@ -1041,7 +1059,7 @@ function main() -> integer {
     }
     let missing_cases: list<list<string>> = [
         ["user", "delete", "alice", "--apply"],
-        ["group", "create", "developers", "--apply"],
+        ["group", "create", "newgroup", "--apply"],
         ["group", "add", "alice", "developers", "--apply"],
         ["group", "delete", "developers", "--apply"]
     ]
