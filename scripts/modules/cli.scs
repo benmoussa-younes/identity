@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import "./user.scs" as user
+
 public record CommandPlan {
     program: string,
     arguments: list<string>
@@ -74,15 +76,24 @@ public function options(extra: list<cli_option>) -> list<cli_option> {
 }
 
 function display_argument(text: string) -> string {
-    match text.matches("^[A-Za-z0-9._+/:@=,-]+\\z") {
+    let mutable clean = text
+    match text.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
+        ok(value) => {
+            clean = value
+        }
+        error(_) => {
+            clean = "?"
+        }
+    }
+    match clean.matches("^[A-Za-z0-9._+/:@=,-]+\\z") {
         ok(plain) => {
             if plain {
-                return text
+                return clean
             }
         }
         error(_) => {}
     }
-    return "'" + text.replace("'", "'\\''") + "'"
+    return "'" + clean.replace("'", "'\\''") + "'"
 }
 
 function display_arguments(arguments: list<string>) -> string {
@@ -341,6 +352,28 @@ function state_clean(text: string) -> string {
             return "?"
         }
     }
+}
+
+function inverse_arguments_valid(program: string, arguments: list<string>) -> boolean {
+    if program == "groupdel" {
+        if arguments.length() == 1 {
+            return user.existing_name_valid(arguments[0])
+        }
+        return false
+    }
+    if program == "userdel" {
+        if arguments.length() == 2 {
+            return arguments[0] == "--remove" and user.existing_name_valid(arguments[1])
+        }
+        return false
+    }
+    if program == "gpasswd" {
+        if arguments.length() == 3 {
+            return (arguments[0] == "-a" or arguments[0] == "-d") and user.existing_name_valid(arguments[1]) and user.existing_name_valid(arguments[2])
+        }
+        return false
+    }
+    return false
 }
 
 function state_required_text(fields: map<string, json_value>, name: string, label: string) -> result<string, StateError> {
@@ -606,6 +639,9 @@ public function rollback_plans_from_text(text: string) -> result<list<CommandPla
                                 }
                                 if inverse_program != "userdel" and inverse_program != "groupdel" and inverse_program != "gpasswd" {
                                     return error(StateError(code = "invalid_state", field = "inverse_program", message = "{label}: unknown inverse program"))
+                                }
+                                if not inverse_arguments_valid(program = inverse_program, arguments = inverse_arguments) {
+                                    return error(StateError(code = "invalid_state", field = "inverse_arguments", message = "{label}: invalid inverse arguments"))
                                 }
                                 plans.append(CommandPlan(program = inverse_program, arguments = inverse_arguments))
                             }

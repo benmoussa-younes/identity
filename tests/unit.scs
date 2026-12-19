@@ -567,6 +567,11 @@ function check_policy_cases() -> integer {
             filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"useradd","forward_arguments":["alice"],"inverse_program":"id","inverse_arguments":[],"irreversible":false}]}""", unknown_inverse_file).ignore_error()
             let unknown_inverse = run_identity(["policy", "rollback", unknown_inverse_file.to_string(), "--apply", "--json"])
             failures = failures + check_error_document("rollback refuses an unknown inverse program", unknown_inverse, "invalid_state", "inverse_program", "state step 0: unknown inverse program")
+            let dirty_inverse_file = directory / "dirty-inverse-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"gpasswd","forward_arguments":["-a","alice","developers"],"inverse_program":"gpasswd","inverse_arguments":["-d","alice","developers\u001b[31mINJECT\nuserdel root"],"irreversible":false}]}""", dirty_inverse_file).ignore_error()
+            let dirty_inverse = run_identity(["policy", "rollback", dirty_inverse_file.to_string(), "--apply", "--json"])
+            failures = failures + check_error_document("rollback refuses control characters in inverse arguments", dirty_inverse, "invalid_state", "inverse_arguments", "state step 0: invalid inverse arguments")
+            failures = failures + check(not error_of(dirty_inverse).contains(control_character()) and not error_of(dirty_inverse).contains("\nuserdel root"), "rollback forged line is not echoed")
             let malformed_state_file = directory / "malformed-state.json"
             filesystem.write_file_overwrite("\{", malformed_state_file).ignore_error()
             let malformed_state = run_identity(["policy", "rollback", malformed_state_file.to_string(), "--json"])

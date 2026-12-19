@@ -974,6 +974,18 @@ function main() -> integer {
             failures = failures + check(false, "unknown inverse rollback run", failure.message)
         }
     }
+    let dirty_inverse_state = fake / "state-dirty-inverse.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"gpasswd","forward_arguments":["-a","alice","developers"],"inverse_program":"gpasswd","inverse_arguments":["-d","alice","developers\u001b[31mINJECT\nuserdel root"],"irreversible":false}]}""", dirty_inverse_state).ignore_error()
+    let dirty_inverse_log = fake / "state-dirty-inverse.log"
+    let dirty_inverse = run_identity(arguments = ["policy", "rollback", dirty_inverse_state.to_string(), "--apply", "--json"], fake = fake, log = dirty_inverse_log, exit_code = "0")
+    match dirty_inverse {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_output == "" and completed.standard_error.contains("\"code\":\"invalid_state\"") and completed.standard_error.contains("\"field\":\"inverse_arguments\"") and not completed.standard_error.contains("\nuserdel root") and not filesystem.path_exists(dirty_inverse_log), "rollback refuses unsafe inverse arguments", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "dirty inverse rollback run", failure.message)
+        }
+    }
     let permission_log = fake / "permission-apply.log"
     let permission_apply = run_identity(arguments = ["permission", "set", "/accounts/alice", "--mode", "0755", "--owner", "alice", "--group", "developers", "--apply"], fake = fake, log = permission_log, exit_code = "0")
     match permission_apply {
