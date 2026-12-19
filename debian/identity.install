@@ -3,4 +3,5 @@ scripts/commands usr/lib/identity/
 scripts/modules/cli.scs usr/lib/identity/modules/
 scripts/modules/catalogue.scs usr/lib/identity/modules/
 scripts/modules/group.scs usr/lib/identity/modules/
+scripts/modules/inventory.scs usr/lib/identity/modules/
 scripts/modules/user.scs usr/lib/identity/modules/

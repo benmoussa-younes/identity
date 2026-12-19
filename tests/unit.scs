@@ -8,6 +8,7 @@ import "../tools/scripts/modules/gate-self.scs" as gate_self
 import "../tools/scripts/modules/gate-launchers.scs" as gate_launchers
 import "../tools/scripts/modules/repo.scs" as repo
 import "../scripts/modules/cli.scs" as command_line
+import "../scripts/modules/inventory.scs" as inventory
 
 function root_path() -> path {
     return process.script_path().parent().parent()
@@ -424,6 +425,12 @@ function main() -> integer {
     failures = failures + check(not command_line.trusted_location("/usr/bin/../etc/passwd"), "trusted location rejects traversal")
     failures = failures + check(not command_line.trusted_location("/usr/binX/useradd"), "trusted location rejects a prefix directory")
     failures = failures + check(not command_line.trusted_location("/opt/useradd"), "trusted location rejects /opt")
+    let dirty_user = inventory.UserEntry(name = "alice", uid = 1, gid = 1, gecos = "bad" + control_character(), home = "/accounts/alice", shell = "/bin/bash")
+    let dirty_user_text = inventory.user_text(dirty_user)
+    failures = failures + check(dirty_user_text.contains("bad?") and not dirty_user_text.contains(control_character()), "user text sanitizes control characters")
+    let dirty_group = inventory.GroupEntry(name = "team", gid = 2, members = ["alice" + control_character()])
+    let dirty_group_text = inventory.group_text(dirty_group)
+    failures = failures + check(dirty_group_text.contains("alice?") and not dirty_group_text.contains(control_character()), "group text sanitizes control characters")
     failures = failures + check(language.lint_arguments("scripts/bin/identity.scs").contains("--deny-warnings"), "launcher lint denies warnings")
     failures = failures + check(language.lint_arguments("tools/scripts/modules/language.scs").contains("--module") and language.lint_arguments("tools/scripts/modules/language.scs").contains("--deny-warnings"), "module lint is strict")
     failures = failures + check(not contract.mandatory().contains("reuse") and not contract.mandatory().contains("mdformat") and not contract.mandatory().contains("yamllint"), "external tools leave the gate")
@@ -648,7 +655,7 @@ function main() -> integer {
     let catalogue_text = output_of(catalogue)
     failures = failures + check(catalogue_text.contains("\"schema_version\":1") and catalogue_text.contains("\"program\":\"identity\""), "describe schema header")
     failures = failures + check(not catalogue_text.trim_whitespace().contains("\n"), "describe is one line")
-    let command_names: list<string> = ["version", "describe", "user create", "user delete", "group create", "group add", "group delete", "permission set", "policy plan", "policy apply"]
+    let command_names: list<string> = ["version", "describe", "user create", "user delete", "user list", "user show", "group create", "group add", "group delete", "group list", "group show", "permission set", "policy plan", "policy apply"]
     for command_name in command_names {
         failures = failures + check(catalogue_text.contains("\"name\":\"{command_name}\""), "describe lists {command_name}")
     }
@@ -909,7 +916,7 @@ function main() -> integer {
                     failures = failures + check(json_field_text(fields, "program") == "identity", "describe schema program")
                     failures = failures + check(json_field_text(fields, "version") == described_version, "describe schema version matches version")
                     let described_commands = json_field_objects(fields, "commands")
-                    failures = failures + check(described_commands.length() == 10, "describe lists every command")
+                    failures = failures + check(described_commands.length() == 14, "describe lists every command")
                     for entry in described_commands {
                         let command_name = json_field_text(entry, "name")
                         let description = json_field_text(entry, "description")

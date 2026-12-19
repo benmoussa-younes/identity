@@ -53,6 +53,22 @@ public function user_delete_definition() -> cli_definition {
     )
 }
 
+public function user_list_definition() -> cli_definition {
+    return cli.definition(
+        "identity [--json] user list",
+        [cli.option("json", "boolean", false, [])],
+        []
+    )
+}
+
+public function user_show_definition() -> cli_definition {
+    return cli.definition(
+        "identity [--json] user show NAME",
+        [cli.option("json", "boolean", false, [])],
+        [cli.positional("name", "text", true, [])]
+    )
+}
+
 public function group_create_definition() -> cli_definition {
     return cli.definition(
         "identity [--apply] [--dry-run] [--json] group create NAME",
@@ -73,6 +89,22 @@ public function group_delete_definition() -> cli_definition {
     return cli.definition(
         "identity [--apply] [--dry-run] [--json] group delete NAME",
         command_line.options([]),
+        [cli.positional("name", "text", true, [])]
+    )
+}
+
+public function group_list_definition() -> cli_definition {
+    return cli.definition(
+        "identity [--json] group list",
+        [cli.option("json", "boolean", false, [])],
+        []
+    )
+}
+
+public function group_show_definition() -> cli_definition {
+    return cli.definition(
+        "identity [--json] group show NAME",
+        [cli.option("json", "boolean", false, [])],
         [cli.positional("name", "text", true, [])]
     )
 }
@@ -107,9 +139,13 @@ function entries() -> list<Entry> {
         Entry(name = "describe", planned = false, definition = describe_definition()),
         Entry(name = "user create", planned = false, definition = user_create_definition()),
         Entry(name = "user delete", planned = false, definition = user_delete_definition()),
+        Entry(name = "user list", planned = false, definition = user_list_definition()),
+        Entry(name = "user show", planned = false, definition = user_show_definition()),
         Entry(name = "group create", planned = false, definition = group_create_definition()),
         Entry(name = "group add", planned = false, definition = group_add_definition()),
         Entry(name = "group delete", planned = false, definition = group_delete_definition()),
+        Entry(name = "group list", planned = false, definition = group_list_definition()),
+        Entry(name = "group show", planned = false, definition = group_show_definition()),
         Entry(name = "permission set", planned = true, definition = permission_set_definition()),
         Entry(name = "policy plan", planned = true, definition = policy_plan_definition()),
         Entry(name = "policy apply", planned = true, definition = policy_apply_definition())

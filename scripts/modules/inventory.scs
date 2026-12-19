@@ -1,0 +1,204 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+public record UserEntry {
+    name: string,
+    uid: integer,
+    gid: integer,
+    gecos: string,
+    home: string,
+    shell: string
+}
+
+public record GroupEntry {
+    name: string,
+    gid: integer,
+    members: list<string>
+}
+
+public record UserDocument {
+    schema_version: integer,
+    user: UserEntry
+}
+
+public record UserListDocument {
+    schema_version: integer,
+    users: list<UserEntry>
+}
+
+public record GroupDocument {
+    schema_version: integer,
+    group: GroupEntry
+}
+
+public record GroupListDocument {
+    schema_version: integer,
+    groups: list<GroupEntry>
+}
+
+function parse_user_line(line: string) -> result<UserEntry, string> {
+    let fields = line.split(":")
+    if fields.length() != 7 {
+        return error("cannot parse getent passwd output")
+    }
+    match fields[2].parse_integer() {
+        ok(uid) => {
+            match fields[3].parse_integer() {
+                ok(gid) => {
+                    return ok(UserEntry(name = fields[0], uid = uid, gid = gid, gecos = fields[4], home = fields[5], shell = fields[6]))
+                }
+                error(_) => {
+                    return error("cannot parse getent passwd output")
+                }
+            }
+        }
+        error(_) => {
+            return error("cannot parse getent passwd output")
+        }
+    }
+}
+
+function parse_group_line(line: string) -> result<GroupEntry, string> {
+    let fields = line.split(":")
+    if fields.length() != 4 {
+        return error("cannot parse getent group output")
+    }
+    match fields[2].parse_integer() {
+        ok(gid) => {
+            let mutable members: list<string> = []
+            if fields[3] != "" {
+                for member in fields[3].split(",") {
+                    if member != "" {
+                        members.append(member)
+                    }
+                }
+            }
+            return ok(GroupEntry(name = fields[0], gid = gid, members = members.sorted()))
+        }
+        error(_) => {
+            return error("cannot parse getent group output")
+        }
+    }
+}
+
+public function lookup_user(name: string) -> result<UserEntry, string> {
+    match process.run(process.request("getent", ["passwd", name])) {
+        ok(completed) => {
+            if completed.exit_code == 2 {
+                return error("user not found: {name}")
+            }
+            if completed.exit_code != 0 {
+                return error("getent passwd failed")
+            }
+            for line in completed.standard_output.lines() {
+                let trimmed = line.trim_whitespace()
+                if trimmed != "" {
+                    return parse_user_line(trimmed)
+                }
+            }
+            return error("user not found: {name}")
+        }
+        error(_) => {
+            return error("cannot run getent")
+        }
+    }
+}
+
+public function user_entries() -> result<list<UserEntry>, string> {
+    match process.run(process.request("getent", ["passwd"])) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return error("getent passwd failed")
+            }
+            let mutable entries: list<UserEntry> = []
+            for line in completed.standard_output.lines() {
+                let trimmed = line.trim_whitespace()
+                if trimmed != "" {
+                    match parse_user_line(trimmed) {
+                        ok(entry) => {
+                            entries.append(entry)
+                        }
+                        error(message) => {
+                            return error(message)
+                        }
+                    }
+                }
+            }
+            return ok(entries.sorted_by(entry => entry.uid))
+        }
+        error(_) => {
+            return error("cannot run getent")
+        }
+    }
+}
+
+public function lookup_group(name: string) -> result<GroupEntry, string> {
+    match process.run(process.request("getent", ["group", name])) {
+        ok(completed) => {
+            if completed.exit_code == 2 {
+                return error("group not found: {name}")
+            }
+            if completed.exit_code != 0 {
+                return error("getent group failed")
+            }
+            for line in completed.standard_output.lines() {
+                let trimmed = line.trim_whitespace()
+                if trimmed != "" {
+                    return parse_group_line(trimmed)
+                }
+            }
+            return error("group not found: {name}")
+        }
+        error(_) => {
+            return error("cannot run getent")
+        }
+    }
+}
+
+public function group_entries() -> result<list<GroupEntry>, string> {
+    match process.run(process.request("getent", ["group"])) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return error("getent group failed")
+            }
+            let mutable entries: list<GroupEntry> = []
+            for line in completed.standard_output.lines() {
+                let trimmed = line.trim_whitespace()
+                if trimmed != "" {
+                    match parse_group_line(trimmed) {
+                        ok(entry) => {
+                            entries.append(entry)
+                        }
+                        error(message) => {
+                            return error(message)
+                        }
+                    }
+                }
+            }
+            return ok(entries.sorted_by(entry => entry.gid))
+        }
+        error(_) => {
+            return error("cannot run getent")
+        }
+    }
+}
+
+function cleaned(text: string) -> string {
+    match text.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
+        ok(clean) => {
+            return clean
+        }
+        error(_) => {
+            return "?"
+        }
+    }
+}
+
+public function user_text(entry: UserEntry) -> string {
+    return cleaned("{entry.name}:{entry.uid}:{entry.gid}:{entry.gecos}:{entry.home}:{entry.shell}")
+}
+
+public function group_text(entry: GroupEntry) -> string {
+    return cleaned("{entry.name}:{entry.gid}:{entry.members.join(",")}")
+}

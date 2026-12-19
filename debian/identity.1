@@ -23,6 +23,11 @@ identity \- render explicit user, group, permission and policy plans
 .B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] user delete
 .I NAME
 .br
+.B identity [\fB\-\-json\fR] user list
+.br
+.B identity [\fB\-\-json\fR] user show
+.I NAME
+.br
 .B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] group create
 .I NAME
 .br
@@ -30,6 +35,11 @@ identity \- render explicit user, group, permission and policy plans
 .I USER GROUP
 .br
 .B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] group delete
+.I NAME
+.br
+.B identity [\fB\-\-json\fR] group list
+.br
+.B identity [\fB\-\-json\fR] group show
 .I NAME
 .br
 .B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] permission set
@@ -122,6 +132,29 @@ Render a
 .B userdel
 plan.
 .TP
+.B user list
+List NSS accounts through
+.BR getent (1),
+sorted by uid, one per line in passwd shape without the password field.
+With
+.B \-\-json
+print one document with
+.I schema_version
+and a
+.I users
+array.
+.TP
+.B user show \fINAME\fR
+Show one NSS account through
+.BR getent (1)
+in the same human shape, or with
+.B \-\-json
+one document with
+.I schema_version
+and
+.IR user .
+The password or hash field is never read into the output.
+.TP
 .B group create \fINAME\fR
 Render a
 .B groupadd
@@ -136,6 +169,29 @@ plan that adds the user to the group.
 Render a
 .B groupdel
 plan.
+.TP
+.B group list
+List NSS groups through
+.BR getent (1),
+sorted by gid, one per line in group shape without the password field.
+With
+.B \-\-json
+print one document with
+.I schema_version
+and a
+.I groups
+array.
+.TP
+.B group show \fINAME\fR
+Show one NSS group through
+.BR getent (1),
+or with
+.B \-\-json
+one document with
+.I schema_version
+and
+.IR group .
+The password or hash field is never included in the output.
 .TP
 .B permission set \fIPATH\fR
 Planned command; it currently exits with status 2 and says it is not
