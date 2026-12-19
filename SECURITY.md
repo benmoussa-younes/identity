@@ -24,9 +24,9 @@ older line is not maintained.
 ## Trusted PATH
 
 `identity` launches `useradd`, `userdel`, `usermod`, `groupadd`, `gpasswd`,
-`groupdel`, `chmod`, `chown`, `getent` and `pgrep` from `PATH`. A caller-controlled
-`PATH` runs a different binary with the caller's privileges; run `identity`
-with a trusted `PATH`, especially as root.
+`groupdel`, `chmod`, `chown`, `getent` and `pgrep` from `PATH`. A
+caller-controlled `PATH` runs a different binary with the caller's privileges;
+run `identity` with a trusted `PATH`, especially as root.
 `sudo`'s `secure_path` is the mitigation for the applied path. The unit and
 integration tests use a fake `PATH` deliberately; that is a test facility, not
 a user configuration.

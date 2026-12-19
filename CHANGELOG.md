@@ -1,83 +1,64 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows
-Keep a Changelog; the project follows Semantic Versioning.
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
 
-- Read-only NSS inventory commands: `identity user list`, `identity user show
-  NAME`, `identity group list` and `identity group show NAME`; human output
-  mirrors passwd/group shapes without the password field, `--json` documents
-  carry `schema_version: 1`, accounts are read through `getent`, and users,
-  groups and members are sorted.
-- Lifecycle commands: `identity user modify NAME` with `--shell`, `--comment`
-  and `--home`, `identity user lock`, `identity user unlock`,
-  `identity group remove USER GROUP` and `identity user delete --purge-home`.
-- `identity permission set PATH` renders `chown`/`chmod` plans from `--mode`,
-  `--owner` and `--group`; JSON documents carry `schema_version: 1` and a
-  `commands` array.
-- With `--json`, refusals, parser errors and entry errors write one structured
-  error document `{schema_version: 1, error: {code, field, message}}` to
-  standard error instead of human text.
-- `identity policy plan FILE` and `identity policy apply FILE` validate a JSON
-  policy (`schema_version: 1`, `actions` array of user, group and permission
-  actions), render ordered commands and apply them in sequence stopping at the
-  first failure, with per-command JSON results.
-- `identity policy apply FILE --state STATE --apply` writes a saved-state
-  document (`schema_version: 1`, `complete`, `steps` with forward commands,
-  recorded inverses and `irreversible` markers); `identity policy rollback
-  STATE` renders the inverses in reverse order and runs them with `--apply`,
-  refusing missing, incomplete, malformed or irreversible state before any
-  command.
-- `identity --help <command>` and `identity help <command>` route to the
-  command synopsis; global options `--apply`, `--dry-run`, `--json`, `--help`
-  and `--` are accepted before the command, or after it for compatibility.
-- `identity <domain>` and `identity <domain> --help` list the verbs under the
-  domain; `identity version` is a command file with a generated `--help`.
-- `identity --apply --json` prints one applied result object with `program`,
-  `arguments`, `exit_code` and `applied`, forwards tool output to standard
-  error and returns the tool exit code; human `--apply` stays silent.
-- Unit and integration tests cover every command and option matrix cell, the
-  installed launcher and a copied Debian package tree.
+- Read-only NSS inventory: `identity user list`, `identity user show`,
+  `identity group list` and `identity group show`, with the password field
+  omitted and sorted output.
+- Lifecycle commands: `identity user modify`, `identity user lock`,
+  `identity user unlock`, `identity user delete`,
+  `identity user delete --purge-home` and `identity group remove`.
+- `identity permission set PATH` renders `chown`/`chmod` plans with `--mode`,
+  `--owner` and `--group`.
+- `identity policy plan FILE` and `identity policy apply FILE` validate JSON
+  policies, render ordered commands and stop at the first failure with
+  per-command results.
+- `identity policy apply FILE --state STATE --apply` saves forward commands,
+  recorded inverses and irreversible markers; `identity policy rollback STATE`
+  renders or applies recorded inverses in reverse order.
+- `--json` plan, apply and structured error documents (`schema_version: 1`),
+  including refusals, parser errors and entry errors.
+- `identity --help <command>` and `identity help <command>` route to the command
+  synopsis; global options are accepted before or after the command; a domain
+  lists its verbs; `identity version` is a command file.
+- `identity --apply --json` prints one applied result object and forwards tool
+  output to standard error.
+- `identity describe [DOMAIN] [VERB]` prints the command catalogue as one JSON
+  document.
+- Tests cover the command and option matrix, the installed launcher, the
+  Debian package tree and fake `getent`/`pgrep` fixtures.
 
 ### Changed
 
-- Safety prechecks on `--apply`: NSS existence for user/group mutations, name
-  conflict refusal for user/group create, `--confirm` for irreversible
-  `user delete --purge-home`, and a `pgrep` running-process check before
-  `user delete`. Policy apply runs the same prechecks, including `confirm` for
-  policy `purge_home`, before any command. Resolved trusted paths are
-  executed, policy reads are bounded at 1 MiB, and `IDENTITY_AUDIT_LOG`
-  appends advisory JSON lines.
-- `--json` refusals report explicit stable codes and exact fields at each
-  validation call site (for example `--confirm`, `name`, `user`, `group`,
-  `mode`, `path` and `actions`), without keyword-derived fallback mapping.
-- Every command declares its launched system tools for the static effects
-  check (`useradd`, `userdel`, `usermod`, `groupadd`, `gpasswd`, `groupdel`,
-  `chmod`, `chown`, `getent`, `pgrep`) while still executing the resolved
-  trusted path.
-
+- Names, shell paths, group lists, modes, principals, policy actions and policy
+  fields are validated before rendering.
+- Safety prechecks on `--apply` and policy apply: target existence, create
+  conflicts, running processes before user delete, and `--confirm`/`confirm`
+  for `purge_home`.
+- Tool resolution uses `PATH` once and executes the resolved trusted path;
+  policy reads are bounded at 1 MiB.
+- `--json` refusals report stable codes and exact fields with no keyword-derived
+  fallback; control characters are sanitized.
+- Commands declare their launched system tools for `scripts check --effects`.
 - Synopsis, usage, generated help, `describe` and the man page share one
-  surface and order: global options first, specific options last.
-- Create commands keep strict names; delete, group add, group delete and
-  `--groups` members accept existing system-style names with uppercase, dots
-  and a trailing dollar.
-- Shell paths reject trailing slashes, empty segments, `.` and `..` segments;
-  empty `--groups` segments are refused instead of dropped.
-- `trusted_location` is public and unit-tested; applied commands pass the
-  program and arguments to the machine result.
+  surface and order.
+- `IDENTITY_AUDIT_LOG` appends one advisory JSON line per applied command.
 
 ### Fixed
 
-- `help` and `--help` refuse an unknown target or extra token instead of
-  ignoring them.
-- `describe` empty filter, generated command help, usage text and the man page
-  agree with the catalogue; command help lists generated `--help` options.
-- The security policy lists `usermod` and `getent` among the tools launched
-  from `PATH`; the package install ships the inventory module and the fake
-  `getent` test fixture is a committed `.scs` file.
+- `help` and `--help` refuse an unknown target or extra token.
+- `describe` empty filter, generated help, usage text and man page agree with
+  the catalogue.
+- The security policy lists `usermod` and `getent` among the launched tools;
+  the package ships the inventory module and the committed fake `getent`
+  fixture.
 
 ## [0.2.0](https://github.com/benmoussa-younes/identity/compare/0.1.3...0.2.0) - 2026-12-12
 
@@ -259,3 +240,7 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - A failed check reports the standard output when the standard error is empty,
   so a `reuse` or `mdformat` failure names its cause.
+
+[Unreleased]: https://github.com/benmoussa-younes/identity/compare/0.2.0...HEAD
+
+[Unreleased]: https://github.com/benmoussa-younes/identity/compare/0.2.0...HEAD
