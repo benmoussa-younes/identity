@@ -680,7 +680,16 @@ function main() -> integer {
     }
     let restricted = fake / "restricted"
     filesystem.make_directory_tree(restricted).ignore_error()
-    filesystem.make_symbolic_link(target_path = "/usr/bin/scripts".to_path(), link_path = restricted / "scripts").ignore_error()
+    let mutable scripts_link = "scripts".to_path()
+    match process.find_program_path("scripts") {
+        ok(found) => {
+            scripts_link = found
+        }
+        error(failure) => {
+            failures = failures + check(false, "preflight scripts lookup", failure.message)
+        }
+    }
+    filesystem.make_symbolic_link(target_path = scripts_link, link_path = restricted / "scripts").ignore_error()
     failures = failures + install_fake(restricted / "groupadd", source)
     let preflight_log = fake / "preflight.log"
     let mutable preflight_overlay: map<string, string> = {}
