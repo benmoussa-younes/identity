@@ -44,12 +44,12 @@ match state_option {
     }
     none => {}
 }
-if state_text != "" {
-    if not permission.path_valid(state_text) {
-        command_line.refuse(code = "invalid_value", field = "state", message = "invalid path")
-    }
+if parsed.has("state") {
     if not command_line.apply_requested(parsed) {
         command_line.refuse(code = "usage_error", field = "--state", message = "policy apply --state needs --apply")
+    }
+    if not permission.path_valid(state_text) {
+        command_line.refuse(code = "invalid_value", field = "state", message = "invalid path")
     }
 }
 let mutable contents = ""

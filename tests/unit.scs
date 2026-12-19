@@ -458,6 +458,8 @@ function check_policy_cases() -> integer {
             failures = failures + check(exit_code_of(plan_json) == 0 and output_of(plan_json).contains("\"schema_version\":1") and output_of(plan_json).contains("\"commands\":"), "policy plan json document")
             let apply_plan = run_identity(["policy", "apply", valid_file.to_string()])
             failures = failures + check(exit_code_of(apply_plan) == 0 and output_of(apply_plan).trim_whitespace() == output_of(plan).trim_whitespace(), "policy apply default renders plan")
+            failures = failures + check_error_document("policy apply refuses an empty state without apply", run_identity(["policy", "apply", valid_file.to_string(), "--state", "", "--json"]), "usage_error", "--state", "policy apply --state needs --apply")
+            failures = failures + check_error_document("policy apply refuses an empty state path", run_identity(["policy", "apply", valid_file.to_string(), "--apply", "--state", "", "--json"]), "invalid_value", "state", "invalid path")
             let malformed_file = directory / "malformed.json"
             filesystem.write_file_overwrite("\{", malformed_file).ignore_error()
             let malformed = run_identity(["policy", "plan", malformed_file.to_string()])
