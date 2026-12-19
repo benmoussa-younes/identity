@@ -1061,6 +1061,24 @@ function main() -> integer {
         }
     }
     failures = failures + check_dry_run(name = "permission dry-run", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply", "--dry-run"], plan = "chmod 0644 /accounts/alice", fake = fake, log = fake / "permission-dry-run.log")
+    let order_delete_policy = fake / "policy-order-delete.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user create","name":"newuser"},{"kind":"user delete","name":"newuser","purge_home":true,"confirm":true}]}""", order_delete_policy).ignore_error()
+    let order_delete_log = fake / "policy-order-delete.log"
+    let mutable order_delete_overlay: map<string, string> = {}
+    order_delete_overlay["PATH"] = "{fake}:{busy_base}"
+    order_delete_overlay["IDENTITY_FAKE_LOG"] = order_delete_log.to_string()
+    order_delete_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    order_delete_overlay["IDENTITY_FAKE_PGREP_EXIT"] = "2"
+    let order_delete_outcome = process.run(process.request("./scripts/bin/identity.scs", ["policy", "apply", order_delete_policy.to_string(), "--apply"]).with_working_directory(root_path()).with_environment(order_delete_overlay).with_timeout(120000))
+    match order_delete_outcome {
+        ok(completed) => {
+            let logged = arguments_logged(order_delete_log)
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 2 and logged[0] == "--create-home --shell /bin/bash newuser" and logged[1] == "--remove newuser", "policy skips running-process check for a user created in the same policy", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy order delete run", failure.message)
+        }
+    }
     failures = failures + check_exit_code(name = "permission exit code", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply"], expected_code = "7", fake = fake, log = fake / "permission-exit.log")
     let policy_stop_file = fake / "policy-stop.json"
     filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"permission set","path":"/accounts/alice","mode":"0755"},{"kind":"group delete","name":"developers"}]}""", policy_stop_file).ignore_error()

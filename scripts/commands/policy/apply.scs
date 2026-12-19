@@ -78,6 +78,7 @@ if command_line.apply_requested(parsed) {
     let mutable problem_field = ""
     let mutable problem_message = ""
     let mutable user_state: map<string, boolean> = {}
+    let mutable planned_users: map<string, boolean> = {}
     let mutable group_state: map<string, boolean> = {}
     for row in rows {
         if not problem and row.length() >= 2 {
@@ -94,6 +95,7 @@ if command_line.apply_requested(parsed) {
                         }
                         if not problem {
                             user_state[target] = true
+                            planned_users[target] = true
                         }
                     }
                     error(failure) => {
@@ -114,30 +116,37 @@ if command_line.apply_requested(parsed) {
                             problem_message = "user not found: {target}"
                         }
                         if not problem and program == "userdel" {
-                            let pgrep_program = command_line.resolve_program("pgrep")
-                            match process.run(process.request(pgrep_program, ["-u", target])) {
-                                ok(completed) => {
-                                    if completed.exit_code == 0 {
-                                        problem = true
-                                        problem_code = "user_busy"
-                                        problem_field = "user"
-                                        problem_message = "user has running processes: {target}"
-                                    } else if completed.exit_code != 1 {
+                            let mutable planned = false
+                            if planned_users.contains_key(target) {
+                                planned = planned_users.get_value(target).value_or(false)
+                            }
+                            if not planned {
+                                let pgrep_program = command_line.resolve_program("pgrep")
+                                match process.run(process.request(pgrep_program, ["-u", target])) {
+                                    ok(completed) => {
+                                        if completed.exit_code == 0 {
+                                            problem = true
+                                            problem_code = "user_busy"
+                                            problem_field = "user"
+                                            problem_message = "user has running processes: {target}"
+                                        } else if completed.exit_code != 1 {
+                                            problem = true
+                                            problem_code = "tool_error"
+                                            problem_field = "user"
+                                            problem_message = "cannot check running processes for user: {target}"
+                                        }
+                                    }
+                                    error(_) => {
                                         problem = true
                                         problem_code = "tool_error"
-                                        problem_field = "user"
-                                        problem_message = "cannot check running processes for user: {target}"
+                                        problem_field = "program"
+                                        problem_message = "cannot run pgrep"
                                     }
-                                }
-                                error(_) => {
-                                    problem = true
-                                    problem_code = "tool_error"
-                                    problem_field = "program"
-                                    problem_message = "cannot run pgrep"
                                 }
                             }
                             if not problem {
                                 user_state[target] = false
+                                planned_users[target] = false
                             }
                         }
                     }
