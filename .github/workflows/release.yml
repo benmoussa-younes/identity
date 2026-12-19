@@ -84,7 +84,9 @@ jobs:
 
       - name: Verify tag matches the version
         run: |
-          version="$(sed -n 's/.*let version_number = "\([^"]*\)".*/\1/p' scripts/bin/identity.scs | head -1)"
+          version="$(sed -n \
+            '/^public function version() -> string {$/,/^}$/s/.*return "\([^"]*\)".*/\1/p' \
+            scripts/modules/catalogue.scs | head -1)"
           test -n "$version"
           test "$version" = "$TAG"
           deb_version="$(sed -n '1s/^identity (\([^)]*\)).*/\1/p' debian/changelog)"

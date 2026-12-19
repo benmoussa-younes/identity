@@ -1,0 +1,314 @@
+#!/usr/bin/scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "./cli.scs" as command_line
+
+public record UserEntry {
+    name: string,
+    uid: integer,
+    gid: integer,
+    gecos: string,
+    home: string,
+    shell: string
+}
+
+public record GroupEntry {
+    name: string,
+    gid: integer,
+    members: list<string>
+}
+
+public record UserDocument {
+    schema_version: integer,
+    user: UserEntry
+}
+
+public record UserListDocument {
+    schema_version: integer,
+    users: list<UserEntry>
+}
+
+public record GroupDocument {
+    schema_version: integer,
+    group: GroupEntry
+}
+
+public record GroupListDocument {
+    schema_version: integer,
+    groups: list<GroupEntry>
+}
+
+public record InventoryFailure {
+    code: string,
+    field: string,
+    message: string
+}
+
+function parse_user_line(line: string) -> result<UserEntry, string> {
+    let fields = line.split(":")
+    if fields.length() != 7 {
+        return error("cannot parse getent passwd output")
+    }
+    match fields[2].parse_integer() {
+        ok(uid) => {
+            match fields[3].parse_integer() {
+                ok(gid) => {
+                    return ok(UserEntry(name = fields[0], uid = uid, gid = gid, gecos = fields[4], home = fields[5], shell = fields[6]))
+                }
+                error(_) => {
+                    return error("cannot parse getent passwd output")
+                }
+            }
+        }
+        error(_) => {
+            return error("cannot parse getent passwd output")
+        }
+    }
+}
+
+function parse_group_line(line: string) -> result<GroupEntry, string> {
+    let fields = line.split(":")
+    if fields.length() != 4 {
+        return error("cannot parse getent group output")
+    }
+    match fields[2].parse_integer() {
+        ok(gid) => {
+            let mutable members: list<string> = []
+            if fields[3] != "" {
+                for member in fields[3].split(",") {
+                    if member != "" {
+                        members.append(member)
+                    }
+                }
+            }
+            return ok(GroupEntry(name = fields[0], gid = gid, members = members.sorted()))
+        }
+        error(_) => {
+            return error("cannot parse getent group output")
+        }
+    }
+}
+
+public function lookup_user(name: string) -> result<UserEntry, InventoryFailure> {
+    let program = command_line.resolve_program("getent")
+    match process.run(process.request(program, ["passwd", name])) {
+        ok(completed) => {
+            if completed.exit_code == 2 {
+                return error(InventoryFailure(code = "not_found", field = "user", message = "user not found: {name}"))
+            }
+            if completed.exit_code != 0 {
+                return error(InventoryFailure(code = "tool_error", field = "user", message = "getent passwd failed"))
+            }
+            for line in completed.standard_output.lines() {
+                let trimmed = line.trim_whitespace()
+                if trimmed != "" {
+                    match parse_user_line(trimmed) {
+                        ok(entry) => {
+                            return ok(entry)
+                        }
+                        error(message) => {
+                            return error(InventoryFailure(code = "tool_error", field = "user", message = message))
+                        }
+                    }
+                }
+            }
+            return error(InventoryFailure(code = "not_found", field = "user", message = "user not found: {name}"))
+        }
+        error(_) => {
+            return error(InventoryFailure(code = "tool_error", field = "user", message = "cannot run getent"))
+        }
+    }
+}
+
+public function user_entries() -> result<list<UserEntry>, InventoryFailure> {
+    let program = command_line.resolve_program("getent")
+    match process.run(process.request(program, ["passwd"])) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return error(InventoryFailure(code = "tool_error", field = "user", message = "getent passwd failed"))
+            }
+            let mutable entries: list<UserEntry> = []
+            for line in completed.standard_output.lines() {
+                let trimmed = line.trim_whitespace()
+                if trimmed != "" {
+                    match parse_user_line(trimmed) {
+                        ok(entry) => {
+                            entries.append(entry)
+                        }
+                        error(message) => {
+                            return error(InventoryFailure(code = "tool_error", field = "user", message = message))
+                        }
+                    }
+                }
+            }
+            return ok(entries.sorted_by(entry => entry.uid))
+        }
+        error(_) => {
+            return error(InventoryFailure(code = "tool_error", field = "user", message = "cannot run getent"))
+        }
+    }
+}
+
+public function lookup_group(name: string) -> result<GroupEntry, InventoryFailure> {
+    let program = command_line.resolve_program("getent")
+    match process.run(process.request(program, ["group", name])) {
+        ok(completed) => {
+            if completed.exit_code == 2 {
+                return error(InventoryFailure(code = "not_found", field = "group", message = "group not found: {name}"))
+            }
+            if completed.exit_code != 0 {
+                return error(InventoryFailure(code = "tool_error", field = "group", message = "getent group failed"))
+            }
+            for line in completed.standard_output.lines() {
+                let trimmed = line.trim_whitespace()
+                if trimmed != "" {
+                    match parse_group_line(trimmed) {
+                        ok(entry) => {
+                            return ok(entry)
+                        }
+                        error(message) => {
+                            return error(InventoryFailure(code = "tool_error", field = "group", message = message))
+                        }
+                    }
+                }
+            }
+            return error(InventoryFailure(code = "not_found", field = "group", message = "group not found: {name}"))
+        }
+        error(_) => {
+            return error(InventoryFailure(code = "tool_error", field = "group", message = "cannot run getent"))
+        }
+    }
+}
+
+public function group_entries() -> result<list<GroupEntry>, InventoryFailure> {
+    let program = command_line.resolve_program("getent")
+    match process.run(process.request(program, ["group"])) {
+        ok(completed) => {
+            if completed.exit_code != 0 {
+                return error(InventoryFailure(code = "tool_error", field = "group", message = "getent group failed"))
+            }
+            let mutable entries: list<GroupEntry> = []
+            for line in completed.standard_output.lines() {
+                let trimmed = line.trim_whitespace()
+                if trimmed != "" {
+                    match parse_group_line(trimmed) {
+                        ok(entry) => {
+                            entries.append(entry)
+                        }
+                        error(message) => {
+                            return error(InventoryFailure(code = "tool_error", field = "group", message = message))
+                        }
+                    }
+                }
+            }
+            return ok(entries.sorted_by(entry => entry.gid))
+        }
+        error(_) => {
+            return error(InventoryFailure(code = "tool_error", field = "group", message = "cannot run getent"))
+        }
+    }
+}
+
+function cleaned(text: string) -> string {
+    match text.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
+        ok(clean) => {
+            return clean
+        }
+        error(_) => {
+            return "?"
+        }
+    }
+}
+
+public function user_text(entry: UserEntry) -> string {
+    return cleaned("{entry.name}:{entry.uid}:{entry.gid}:{entry.gecos}:{entry.home}:{entry.shell}")
+}
+
+public function group_text(entry: GroupEntry) -> string {
+    return cleaned("{entry.name}:{entry.gid}:{entry.members.join(",")}")
+}
+
+public function missing_user_failure(name: string) -> option<InventoryFailure> {
+    match lookup_user(name) {
+        ok(_) => {
+            return none
+        }
+        error(failure) => {
+            return some(failure)
+        }
+    }
+}
+
+public function existing_user_failure(name: string) -> option<InventoryFailure> {
+    match lookup_user(name) {
+        ok(_) => {
+            return some(InventoryFailure(code = "already_exists", field = "name", message = "user already exists: {name}"))
+        }
+        error(failure) => {
+            if failure.code == "not_found" {
+                return none
+            }
+            return some(failure)
+        }
+    }
+}
+
+public function missing_group_failure(name: string) -> option<InventoryFailure> {
+    match lookup_group(name) {
+        ok(_) => {
+            return none
+        }
+        error(failure) => {
+            return some(failure)
+        }
+    }
+}
+
+public function existing_group_failure(name: string) -> option<InventoryFailure> {
+    match lookup_group(name) {
+        ok(_) => {
+            return some(InventoryFailure(code = "already_exists", field = "name", message = "group already exists: {name}"))
+        }
+        error(failure) => {
+            if failure.code == "not_found" {
+                return none
+            }
+            return some(failure)
+        }
+    }
+}
+
+public function known_user(name: string, known: map<string, boolean>) -> result<boolean, InventoryFailure> {
+    if known.contains_key(name) {
+        return ok(known.get_value(name).value_or(false))
+    }
+    match lookup_user(name) {
+        ok(_) => {
+            return ok(true)
+        }
+        error(failure) => {
+            if failure.code == "not_found" {
+                return ok(false)
+            }
+            return error(failure)
+        }
+    }
+}
+
+public function known_group(name: string, known: map<string, boolean>) -> result<boolean, InventoryFailure> {
+    if known.contains_key(name) {
+        return ok(known.get_value(name).value_or(false))
+    }
+    match lookup_group(name) {
+        ok(_) => {
+            return ok(true)
+        }
+        error(failure) => {
+            if failure.code == "not_found" {
+                return ok(false)
+            }
+            return error(failure)
+        }
+    }
+}

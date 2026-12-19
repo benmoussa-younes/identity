@@ -1,7 +1,61 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows
-Keep a Changelog; the project follows Semantic Versioning.
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.3.0](https://github.com/benmoussa-younes/identity/compare/0.2.0...0.3.0) - 2026-12-19
+
+### Added
+
+- Read-only NSS inventory: `identity user list`, `identity user show`,
+  `identity group list` and `identity group show`, with the password field
+  omitted and sorted output.
+- Lifecycle commands: `identity user modify`, `identity user lock`,
+  `identity user unlock`, `identity user delete --purge-home` and
+  `identity group remove`.
+- `identity permission set PATH` renders `chown`/`chmod` plans with `--mode`,
+  `--owner` and `--group`.
+- `identity policy plan FILE` and `identity policy apply FILE` validate JSON
+  policies, render ordered commands and stop at the first failure with
+  per-command results.
+- `identity policy apply FILE --state STATE --apply` saves forward commands,
+  recorded inverses and irreversible markers; `identity policy rollback STATE`
+  renders or applies recorded inverses in reverse order.
+- `--json` plan, apply and structured error documents (`schema_version: 1`),
+  including refusals, parser errors and entry errors.
+- `identity --help <command>` and `identity help <command>` route to the command
+  synopsis; global options are accepted before or after the command; a domain
+  lists its verbs; `identity version` is a command file.
+- `identity --apply --json` prints one applied result object and forwards tool
+  output to standard error.
+
+### Changed
+
+- Names, shell paths, group lists, modes, principals, policy actions and policy
+  fields are validated before rendering.
+- Safety prechecks on `--apply` and policy apply: target existence, create
+  conflicts, running processes before user delete, and `--confirm`/`confirm`
+  for `purge_home`.
+- Tool resolution uses `PATH` once and executes the resolved trusted path;
+  policy reads are bounded at 1 MiB.
+- `--json` refusals report stable codes and exact fields with no keyword-derived
+  fallback; control characters are sanitized.
+- Commands declare their launched system tools for `scripts check --effects`.
+- Synopsis, usage, generated help, `describe` and the man page share one
+  surface and order.
+- `IDENTITY_AUDIT_LOG` appends one advisory JSON line per applied command.
+
+### Fixed
+
+- `help` and `--help` refuse an unknown target or extra token.
+- `describe` empty filter, generated help, usage text and man page agree with
+  the catalogue.
+- The security policy lists `usermod` and `getent` among the launched tools,
+  and the package install ships the inventory module.
 
 ## [0.2.0](https://github.com/benmoussa-younes/identity/compare/0.1.3...0.2.0) - 2026-12-12
 
@@ -183,3 +237,5 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 - A failed check reports the standard output when the standard error is empty,
   so a `reuse` or `mdformat` failure names its cause.
+
+[unreleased]: https://github.com/benmoussa-younes/identity/compare/0.3.0...HEAD

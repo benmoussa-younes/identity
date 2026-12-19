@@ -4,18 +4,46 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/inventory.scs" as inventory
 import "../../modules/user.scs" as user
+
+function declared_effects() -> list<run_request> {
+    return [process.request("userdel", []), process.request("getent", []), process.request("pgrep", [])]
+}
 
 let definition = catalogue.user_delete_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let name = command_line.optional_text(parsed, "name") or exit(2, "identity: user delete requires NAME")
-if not user.name_valid(name) {
-    command_line.refuse("invalid user name")
+let name = command_line.optional_text(parsed, "name").value_or("")
+if not user.existing_name_valid(name) {
+    command_line.refuse(code = "invalid_value", field = "name", message = "invalid user name")
 }
 
-let deletion_arguments = user.deletion_arguments(name)
+let deletion_arguments = user.deletion_arguments(name = name, purge_home = parsed.has("purge-home"))
 if command_line.apply_requested(parsed) {
+    if parsed.has("purge-home") and not parsed.has("confirm") {
+        command_line.refuse(code = "confirmation_required", field = "--confirm", message = "user delete --purge-home is irreversible and needs --confirm")
+    }
     command_line.ensure_trusted("userdel")
-    command_line.run(process.request("userdel", deletion_arguments))
+    match inventory.missing_user_failure(name) {
+        some(failure) => {
+            command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
+        }
+        none => {}
+    }
+    let pgrep_program = command_line.resolve_program("pgrep")
+    match process.run(process.request(pgrep_program, ["-u", name])) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                command_line.refuse(code = "user_busy", field = "user", message = "user has running processes: {name}")
+            }
+            if completed.exit_code != 1 {
+                command_line.refuse(code = "tool_error", field = "user", message = "cannot check running processes for user: {name}")
+            }
+        }
+        error(_) => {
+            command_line.refuse(code = "tool_error", field = "program", message = "cannot run pgrep")
+        }
+    }
+    command_line.run_program(program = "userdel", arguments = deletion_arguments, parsed = parsed)
 }
 command_line.print_plan("userdel", deletion_arguments, parsed)

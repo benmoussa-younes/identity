@@ -1,0 +1,15 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+let arguments = process.arguments()
+let busy = environment.get_variable("IDENTITY_FAKE_BUSY_USER").value_or("")
+if arguments.length() >= 2 and arguments[0] == "-u" and arguments[1] == busy {
+    io.write_standard_output_line("123")
+    process.exit_with_code(0)
+}
+let error_text = environment.get_variable("IDENTITY_FAKE_PGREP_EXIT").value_or("")
+if error_text != "" {
+    process.exit_with_code(error_text.parse_integer().value_or(2))
+}
+process.exit_with_code(1)

@@ -1,0 +1,39 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../../modules/catalogue.scs" as catalogue
+import "../../modules/cli.scs" as command_line
+import "../../modules/inventory.scs" as inventory
+
+function declared_effects() -> list<run_request> {
+    return [process.request("getent", [])]
+}
+
+let definition = catalogue.user_list_definition()
+let parsed = command_line.parse_or_exit(definition, process.arguments())
+command_line.ensure_trusted("getent")
+match inventory.user_entries() {
+    ok(entries) => {
+        if parsed.has("json") {
+            let document = inventory.UserListDocument(schema_version = 1, users = entries)
+            match json.encode(document) {
+                ok(text) => {
+                    io.write_standard_output_line(text)
+                    process.exit_with_code(0)
+                }
+                error(failure) => {
+                    io.write_standard_error_line("identity: {failure.message}")
+                    process.exit_with_code(2)
+                }
+            }
+        }
+        for entry in entries {
+            io.write_standard_output_line(inventory.user_text(entry))
+        }
+        process.exit_with_code(0)
+    }
+    error(failure) => {
+        command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
+    }
+}

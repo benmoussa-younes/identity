@@ -1,0 +1,61 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../../modules/catalogue.scs" as catalogue
+import "../../modules/cli.scs" as command_line
+import "../../modules/permission.scs" as permission
+
+function declared_effects() -> list<run_request> {
+    return [process.request("chown", []), process.request("chmod", [])]
+}
+
+let definition = catalogue.permission_set_definition()
+let parsed = command_line.parse_or_exit(definition, process.arguments())
+let path_option = command_line.optional_path(parsed, "path")
+let mutable path_text = ""
+match path_option {
+    some(value) => {
+        path_text = value.to_string()
+    }
+    none => {}
+}
+if not permission.path_valid(path_text) {
+    command_line.refuse(code = "invalid_value", field = "path", message = "invalid path")
+}
+let mode_option = command_line.optional_text(parsed, "mode")
+match mode_option {
+    some(value) => {
+        if not permission.mode_valid(value) {
+            command_line.refuse(code = "invalid_value", field = "mode", message = "invalid mode")
+        }
+    }
+    none => {}
+}
+let owner_option = command_line.optional_text(parsed, "owner")
+match owner_option {
+    some(value) => {
+        if not permission.principal_valid(value) {
+            command_line.refuse(code = "invalid_value", field = "owner", message = "invalid owner")
+        }
+    }
+    none => {}
+}
+let group_option = command_line.optional_text(parsed, "group")
+match group_option {
+    some(value) => {
+        if not permission.principal_valid(value) {
+            command_line.refuse(code = "invalid_value", field = "group", message = "invalid group")
+        }
+    }
+    none => {}
+}
+if not parsed.has("mode") and not parsed.has("owner") and not parsed.has("group") {
+    command_line.refuse(code = "missing_option", field = "options", message = "permission set needs at least one of --mode, --owner or --group")
+}
+let rows = permission.plans(path_value = path_text, mode = mode_option, owner = owner_option, group_name = group_option)
+let plans = command_line.plans_from_rows(rows)
+if command_line.apply_requested(parsed) {
+    command_line.run_commands(plans = plans, parsed = parsed, state_path = "", state_steps = [])
+}
+command_line.print_commands(plans, parsed)

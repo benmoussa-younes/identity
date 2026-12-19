@@ -7,6 +7,8 @@ import "../tools/scripts/modules/contract.scs" as contract
 import "../tools/scripts/modules/gate-self.scs" as gate_self
 import "../tools/scripts/modules/gate-launchers.scs" as gate_launchers
 import "../tools/scripts/modules/repo.scs" as repo
+import "../scripts/modules/cli.scs" as command_line
+import "../scripts/modules/inventory.scs" as inventory
 
 function root_path() -> path {
     return process.script_path().parent().parent()
@@ -248,6 +250,102 @@ function c1_character() -> string {
     }
 }
 
+function json_field_integer(fields: map<string, json_value>, name: string) -> integer {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_integer().value_or(-1)
+        }
+        error(_) => {
+            return -1
+        }
+    }
+}
+
+function json_field_boolean(fields: map<string, json_value>, name: string) -> boolean {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_boolean().value_or(false)
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function json_has_field(fields: map<string, json_value>, name: string) -> boolean {
+    match fields.get_value(name) {
+        ok(_) => {
+            return true
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function json_field_objects(fields: map<string, json_value>, name: string) -> list<map<string, json_value>> {
+    let mutable result: list<map<string, json_value>> = []
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_list() {
+                ok(entries) => {
+                    for entry in entries {
+                        match entry.as_map() {
+                            ok(item) => {
+                                result.append(item)
+                            }
+                            error(_) => {}
+                        }
+                    }
+                }
+                error(_) => {}
+            }
+        }
+        error(_) => {}
+    }
+    return result
+}
+
+function json_field_map(fields: map<string, json_value>, name: string) -> map<string, json_value> {
+    let mutable result: map<string, json_value> = {}
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_map() {
+                ok(item) => {
+                    result = item
+                }
+                error(_) => {}
+            }
+        }
+        error(_) => {}
+    }
+    return result
+}
+
+function check_error_document(name: string, result: map<string, json_value>, code: string, field: string, message: string) -> integer {
+    let mutable failures = 0
+    failures = failures + check(exit_code_of(result) == 2 and output_of(result) == "", "{name} exit and stdout")
+    match json.decode(error_of(result).trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    let error_fields = json_field_map(fields, "error")
+                    failures = failures + check(json_field_text(error_fields, "code") == code, "{name} code")
+                    failures = failures + check(json_field_text(error_fields, "field") == field, "{name} field")
+                    failures = failures + check(json_field_text(error_fields, "message") == message, "{name} message")
+                }
+                error(_) => {
+                    failures = failures + check(false, "{name} error object")
+                }
+            }
+        }
+        error(_) => {
+            failures = failures + check(false, "{name} error decode")
+        }
+    }
+    return failures
+}
+
 function json_version(text: string) -> string {
     match json.decode(text.trim_whitespace()) {
         ok(value) => {
@@ -347,6 +445,148 @@ function check_escaping_command() -> integer {
     }
 }
 
+function check_policy_cases() -> integer {
+    match filesystem.make_temporary_directory("identity-policy") {
+        ok(directory) => {
+            let mutable failures = 0
+            let valid_file = directory / "policy.json"
+            let valid_text = r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755","owner":"alice","group":"developers"}]}"""
+            filesystem.write_file_overwrite(valid_text, valid_file).ignore_error()
+            let plan = run_identity(["policy", "plan", valid_file.to_string()])
+            failures = failures + check(exit_code_of(plan) == 0 and output_of(plan).contains("groupadd developers") and output_of(plan).contains("chown alice:developers /accounts/alice") and output_of(plan).contains("chmod 0755 /accounts/alice"), "policy plan renders ordered commands")
+            let plan_json = run_identity(["policy", "plan", valid_file.to_string(), "--json"])
+            failures = failures + check(exit_code_of(plan_json) == 0 and output_of(plan_json).contains("\"schema_version\":1") and output_of(plan_json).contains("\"commands\":"), "policy plan json document")
+            let apply_plan = run_identity(["policy", "apply", valid_file.to_string()])
+            failures = failures + check(exit_code_of(apply_plan) == 0 and output_of(apply_plan).trim_whitespace() == output_of(plan).trim_whitespace(), "policy apply default renders plan")
+            failures = failures + check_error_document("policy apply refuses an empty state without apply", run_identity(["policy", "apply", valid_file.to_string(), "--state", "", "--json"]), "usage_error", "--state", "policy apply --state needs --apply")
+            failures = failures + check_error_document("policy apply refuses an empty state path", run_identity(["policy", "apply", valid_file.to_string(), "--apply", "--state", "", "--json"]), "invalid_value", "state", "invalid path")
+            let malformed_file = directory / "malformed.json"
+            filesystem.write_file_overwrite("\{", malformed_file).ignore_error()
+            let malformed = run_identity(["policy", "plan", malformed_file.to_string()])
+            failures = failures + check(exit_code_of(malformed) == 2 and error_of(malformed).contains("not valid JSON"), "policy refuses malformed JSON")
+            let version_file = directory / "version.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":2,"actions":[]}""", version_file).ignore_error()
+            let wrong_version = run_identity(["policy", "plan", version_file.to_string()])
+            failures = failures + check(exit_code_of(wrong_version) == 2 and error_of(wrong_version).contains("schema_version must be 1"), "policy refuses wrong schema version")
+            let unknown_file = directory / "unknown.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user dance","name":"alice"}]}""", unknown_file).ignore_error()
+            let unknown = run_identity(["policy", "plan", unknown_file.to_string()])
+            failures = failures + check(exit_code_of(unknown) == 2 and error_of(unknown).contains("unknown action kind"), "policy refuses unknown action")
+            let missing_field_file = directory / "missing.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create"}]}""", missing_field_file).ignore_error()
+            let missing_field = run_identity(["policy", "plan", missing_field_file.to_string()])
+            failures = failures + check(exit_code_of(missing_field) == 2 and error_of(missing_field).contains("missing field name"), "policy refuses missing field")
+            let invalid_name_file = directory / "invalid.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user create","name":"Bad!"}]}""", invalid_name_file).ignore_error()
+            let invalid_name = run_identity(["policy", "plan", invalid_name_file.to_string()])
+            failures = failures + check(exit_code_of(invalid_name) == 2 and error_of(invalid_name).contains("invalid user name"), "policy refuses invalid action name")
+            let invalid_mode_file = directory / "invalid-mode.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"/accounts/alice","mode":"75"}]}""", invalid_mode_file).ignore_error()
+            let invalid_mode = run_identity(["policy", "plan", invalid_mode_file.to_string()])
+            failures = failures + check(exit_code_of(invalid_mode) == 2 and error_of(invalid_mode).contains("invalid mode"), "policy refuses invalid action mode")
+            let relative = run_identity(["policy", "plan", "relative.json"])
+            failures = failures + check(exit_code_of(relative) == 2 and error_of(relative).contains("invalid path"), "policy refuses relative file path")
+            let all_file = directory / "all.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"group add","user":"alice","group":"developers"},{"kind":"group remove","user":"alice","group":"developers"},{"kind":"group delete","name":"developers"},{"kind":"user create","name":"alice","shell":"/bin/zsh","groups":["developers"]},{"kind":"user modify","name":"alice","shell":"/bin/zsh","comment":"Engineer","home":"/accounts/alice"},{"kind":"user lock","name":"alice"},{"kind":"user unlock","name":"alice"},{"kind":"user delete","name":"alice","purge_home":true,"confirm":true},{"kind":"permission set","path":"/accounts/alice","mode":"0755"}]}""", all_file).ignore_error()
+            let all_plan = run_identity(["policy", "plan", all_file.to_string()])
+            let all_output = output_of(all_plan)
+            failures = failures + check(exit_code_of(all_plan) == 0 and all_output.contains("groupadd developers") and all_output.contains("gpasswd -a alice developers") and all_output.contains("gpasswd -d alice developers") and all_output.contains("groupdel developers"), "policy supports group actions")
+            failures = failures + check(all_output.contains("useradd --create-home --shell /bin/zsh --groups developers alice") and all_output.contains("usermod --shell /bin/zsh --comment Engineer --home /accounts/alice alice") and all_output.contains("usermod --lock alice") and all_output.contains("usermod --unlock alice") and all_output.contains("userdel --remove alice") and all_output.contains("chmod 0755 /accounts/alice"), "policy supports user and permission actions")
+            let unknown_field_file = directory / "unknown-field.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers","extra":"x"}]}""", unknown_field_file).ignore_error()
+            let unknown_field = run_identity(["policy", "plan", unknown_field_file.to_string()])
+            failures = failures + check(exit_code_of(unknown_field) == 2 and error_of(unknown_field).contains("unknown field in action"), "policy refuses unknown action field")
+            let bad_owner_file = directory / "bad-owner.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"/accounts/alice","owner":"Bad!"}]}""", bad_owner_file).ignore_error()
+            let bad_owner = run_identity(["policy", "plan", bad_owner_file.to_string()])
+            failures = failures + check(exit_code_of(bad_owner) == 2 and error_of(bad_owner).contains("invalid owner"), "policy refuses invalid owner")
+            let bad_group_file = directory / "bad-group.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"/accounts/alice","group":"Bad!"}]}""", bad_group_file).ignore_error()
+            let bad_group = run_identity(["policy", "plan", bad_group_file.to_string()])
+            failures = failures + check(exit_code_of(bad_group) == 2 and error_of(bad_group).contains("invalid group"), "policy refuses invalid group")
+            let bad_path_file = directory / "bad-path.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"relative","mode":"0755"}]}""", bad_path_file).ignore_error()
+            let bad_path = run_identity(["policy", "plan", bad_path_file.to_string()])
+            failures = failures + check(exit_code_of(bad_path) == 2 and error_of(bad_path).contains("invalid path"), "policy refuses invalid action path")
+            let structured_name = run_identity(["user", "create", "Bad!", "--json"])
+            failures = failures + check(exit_code_of(structured_name) == 2 and output_of(structured_name) == "" and error_of(structured_name).contains("\"schema_version\":1") and error_of(structured_name).contains("\"code\":\"invalid_value\"") and error_of(structured_name).contains("\"field\":\"name\"") and error_of(structured_name).contains("\"message\":\"invalid user name\""), "json refusal is structured")
+            let structured_parse = run_identity(["user", "create", "alice", "--json", "--json"])
+            failures = failures + check(exit_code_of(structured_parse) == 2 and error_of(structured_parse).contains("\"code\":\"already_exists\"") and error_of(structured_parse).contains("\"field\":\"--json\"") and error_of(structured_parse).contains("repeated"), "json parse error is structured")
+            let structured_entry = run_identity(["--json", "nope"])
+            failures = failures + check(exit_code_of(structured_entry) == 2 and error_of(structured_entry).contains("\"code\":\"unknown_command\"") and error_of(structured_entry).contains("unknown command"), "json entry error is structured")
+            let structured_policy = run_identity(["policy", "plan", "/tmp/missing-policy.json", "--json"])
+            failures = failures + check(exit_code_of(structured_policy) == 2 and error_of(structured_policy).contains("\"code\":\"unreadable_file\"") and error_of(structured_policy).contains("\"field\":\"file\""), "json policy error is structured")
+            let purge_file = directory / "purge.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user delete","name":"alice","purge_home":true}]}""", purge_file).ignore_error()
+            let purge_plan = run_identity(["policy", "plan", purge_file.to_string()])
+            failures = failures + check(exit_code_of(purge_plan) == 2 and error_of(purge_plan).contains("needs confirm"), "policy purge home needs confirm")
+            failures = failures + check_error_document("policy purge home refusal", run_identity(["policy", "plan", purge_file.to_string(), "--json"]), "confirmation_required", "confirm", "policy action 0: user delete --purge-home needs confirm")
+            let escape_file = directory / "escape.json"
+            let escape_text = r"""{"schema_version":1,"actions":[{"kind":"\u001bevil"}]}"""
+            filesystem.write_file_overwrite(escape_text, escape_file).ignore_error()
+            let escape = run_identity(["policy", "plan", escape_file.to_string()])
+            failures = failures + check(exit_code_of(escape) == 2 and error_of(escape).contains("unknown action kind") and not error_of(escape).contains(control_character()), "policy sanitizes unknown action kind")
+            failures = failures + check_error_document("policy malformed json", run_identity(["policy", "plan", malformed_file.to_string(), "--json"]), "invalid_policy", "file", "policy file is not valid JSON")
+            failures = failures + check_error_document("policy schema", run_identity(["policy", "plan", version_file.to_string(), "--json"]), "invalid_policy", "schema_version", "policy schema_version must be 1")
+            failures = failures + check_error_document("policy action kind", run_identity(["policy", "plan", unknown_file.to_string(), "--json"]), "invalid_policy", "kind", "policy action 0: unknown action kind")
+            failures = failures + check_error_document("policy missing field", run_identity(["policy", "plan", missing_field_file.to_string(), "--json"]), "missing_field", "name", "policy action 0: missing field name")
+            failures = failures + check_error_document("policy action name", run_identity(["policy", "plan", invalid_name_file.to_string(), "--json"]), "invalid_value", "name", "policy action 0: invalid user name")
+            failures = failures + check_error_document("policy action mode", run_identity(["policy", "plan", invalid_mode_file.to_string(), "--json"]), "invalid_value", "mode", "policy action 0: invalid mode")
+            failures = failures + check_error_document("policy unknown field", run_identity(["policy", "plan", unknown_field_file.to_string(), "--json"]), "invalid_policy", "actions", "policy action 0: unknown field in action")
+            failures = failures + check_error_document("policy action owner", run_identity(["policy", "plan", bad_owner_file.to_string(), "--json"]), "invalid_value", "owner", "policy action 0: invalid owner")
+            failures = failures + check_error_document("policy action group", run_identity(["policy", "plan", bad_group_file.to_string(), "--json"]), "invalid_value", "group", "policy action 0: invalid group")
+            failures = failures + check_error_document("policy action path", run_identity(["policy", "plan", bad_path_file.to_string(), "--json"]), "invalid_value", "path", "policy action 0: invalid path")
+            failures = failures + check_error_document("policy relative file", run_identity(["policy", "plan", "relative.json", "--json"]), "invalid_value", "path", "invalid path")
+            let huge_text = match "a".repeat(1048577) {
+                ok(value) => {
+                    value
+                }
+                error(_) => {
+                    ""
+                }
+            }
+            let huge_file = directory / "huge.json"
+            filesystem.write_file_overwrite(huge_text, huge_file).ignore_error()
+            let huge = run_identity(["policy", "plan", huge_file.to_string(), "--json"])
+            failures = failures + check(huge_text.length() == 1048577, "policy huge fixture size")
+            failures = failures + check_error_document("policy refuses a file over 1 MiB", huge, "unreadable_file", "file", "cannot read policy file or file is too large")
+            let missing_state = run_identity(["policy", "rollback", "/tmp/missing-identity-state.json", "--json"])
+            failures = failures + check_error_document("rollback refuses a missing state", missing_state, "unreadable_file", "file", "cannot read state file or file is too large")
+            let incomplete_state_file = directory / "incomplete-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":false,"steps":[]}""", incomplete_state_file).ignore_error()
+            let incomplete_state = run_identity(["policy", "rollback", incomplete_state_file.to_string(), "--json"])
+            failures = failures + check_error_document("rollback refuses an incomplete state", incomplete_state, "incomplete_state", "complete", "state file is incomplete")
+            let irreversible_state_file = directory / "irreversible-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"userdel","forward_arguments":["alice"],"inverse_program":"","inverse_arguments":[],"irreversible":true}]}""", irreversible_state_file).ignore_error()
+            let irreversible_state = run_identity(["policy", "rollback", irreversible_state_file.to_string(), "--json"])
+            failures = failures + check_error_document("rollback refuses an irreversible state", irreversible_state, "irreversible_state", "irreversible", "state step 0 is irreversible: userdel")
+            let dirty_state_file = directory / "dirty-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"\u001b[31mX","forward_arguments":[],"inverse_program":"","inverse_arguments":[],"irreversible":true}]}""", dirty_state_file).ignore_error()
+            let dirty_state = run_identity(["policy", "rollback", dirty_state_file.to_string(), "--json"])
+            failures = failures + check_error_document("rollback sanitizes an irreversible name", dirty_state, "irreversible_state", "irreversible", "state step 0 is irreversible: ?[31mX")
+            failures = failures + check(not error_of(dirty_state).contains(control_character()), "rollback error does not echo control")
+            let unknown_inverse_file = directory / "unknown-inverse-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"useradd","forward_arguments":["alice"],"inverse_program":"id","inverse_arguments":[],"irreversible":false}]}""", unknown_inverse_file).ignore_error()
+            let unknown_inverse = run_identity(["policy", "rollback", unknown_inverse_file.to_string(), "--apply", "--json"])
+            failures = failures + check_error_document("rollback refuses an unknown inverse program", unknown_inverse, "invalid_state", "inverse_program", "state step 0: unknown inverse program")
+            let dirty_inverse_file = directory / "dirty-inverse-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"gpasswd","forward_arguments":["-a","alice","developers"],"inverse_program":"gpasswd","inverse_arguments":["-d","alice","developers\u001b[31mINJECT\nuserdel root"],"irreversible":false}]}""", dirty_inverse_file).ignore_error()
+            let dirty_inverse = run_identity(["policy", "rollback", dirty_inverse_file.to_string(), "--apply", "--json"])
+            failures = failures + check_error_document("rollback refuses control characters in inverse arguments", dirty_inverse, "invalid_state", "inverse_arguments", "state step 0: invalid inverse arguments")
+            failures = failures + check(not error_of(dirty_inverse).contains(control_character()) and not error_of(dirty_inverse).contains("\nuserdel root"), "rollback forged line is not echoed")
+            let malformed_state_file = directory / "malformed-state.json"
+            filesystem.write_file_overwrite("\{", malformed_state_file).ignore_error()
+            let malformed_state = run_identity(["policy", "rollback", malformed_state_file.to_string(), "--json"])
+            failures = failures + check_error_document("rollback refuses malformed state", malformed_state, "invalid_state", "file", "state file is not valid JSON")
+            filesystem.remove_directory_tree(directory).ignore_error()
+            return failures
+        }
+        error(failure) => {
+            return check(false, "policy temp directory: {failure.message}")
+        }
+    }
+}
+
 function main() -> integer {
     let mutable failures = 0
     failures = failures + check(exit_code_of(run_identity(["..", "modules/cli"])) == 2, "traversal domain rejected")
@@ -354,11 +594,36 @@ function main() -> integer {
     failures = failures + check(exit_code_of(run_identity(["user", "../../modules/cli"])) == 2, "traversal verb rejected")
     failures = failures + check(check_symlinked_entry() == 0, "symlinked entry")
     failures = failures + check(check_escaping_command() == 0, "escaping command symlink")
-    failures = failures + check(effects_programs("scripts/commands/user/create.scs").join(",") == "useradd", "effects user create")
-    failures = failures + check(effects_programs("scripts/commands/user/delete.scs").join(",") == "userdel", "effects user delete")
-    failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "groupadd", "effects group create")
-    failures = failures + check(effects_programs("scripts/commands/group/add.scs").join(",") == "gpasswd", "effects group add")
-    failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "groupdel", "effects group delete")
+    failures = failures + check(effects_programs("scripts/commands/user/create.scs").join(",") == "getent,useradd", "effects user create")
+    failures = failures + check(effects_programs("scripts/commands/user/delete.scs").join(",") == "getent,pgrep,userdel", "effects user delete")
+    failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "getent,groupadd", "effects group create")
+    failures = failures + check(effects_programs("scripts/commands/group/add.scs").join(",") == "getent,gpasswd", "effects group add")
+    failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "getent,groupdel", "effects group delete")
+    failures = failures + check(effects_programs("scripts/commands/user/modify.scs").join(",") == "getent,usermod", "effects user modify")
+    failures = failures + check(effects_programs("scripts/commands/user/lock.scs").join(",") == "getent,usermod", "effects user lock")
+    failures = failures + check(effects_programs("scripts/commands/user/unlock.scs").join(",") == "getent,usermod", "effects user unlock")
+    failures = failures + check(effects_programs("scripts/commands/group/remove.scs").join(",") == "getent,gpasswd", "effects group remove")
+    failures = failures + check(effects_programs("scripts/commands/user/list.scs").join(",") == "getent", "effects user list")
+    failures = failures + check(effects_programs("scripts/commands/user/show.scs").join(",") == "getent", "effects user show")
+    failures = failures + check(effects_programs("scripts/commands/group/list.scs").join(",") == "getent", "effects group list")
+    failures = failures + check(effects_programs("scripts/commands/group/show.scs").join(",") == "getent", "effects group show")
+    failures = failures + check(effects_programs("scripts/commands/permission/set.scs").join(",") == "chmod,chown", "effects permission set")
+    failures = failures + check(effects_programs("scripts/commands/policy/apply.scs").join(",") == "chmod,chown,getent,gpasswd,groupadd,groupdel,pgrep,useradd,userdel,usermod", "effects policy apply")
+    failures = failures + check(effects_programs("scripts/commands/policy/rollback.scs").join(",") == "gpasswd,groupdel,userdel", "effects policy rollback")
+    failures = failures + check(command_line.trusted_location("/usr/sbin/useradd"), "trusted location /usr/sbin")
+    failures = failures + check(command_line.trusted_location("/usr/bin/useradd"), "trusted location /usr/bin")
+    failures = failures + check(command_line.trusted_location("/sbin/useradd"), "trusted location /sbin")
+    failures = failures + check(command_line.trusted_location("/bin/useradd"), "trusted location /bin")
+    failures = failures + check(not command_line.trusted_location("/usr/local/bin/useradd"), "trusted location rejects /usr/local/bin")
+    failures = failures + check(not command_line.trusted_location("/usr/bin/../etc/passwd"), "trusted location rejects traversal")
+    failures = failures + check(not command_line.trusted_location("/usr/binX/useradd"), "trusted location rejects a prefix directory")
+    failures = failures + check(not command_line.trusted_location("/opt/useradd"), "trusted location rejects /opt")
+    let dirty_user = inventory.UserEntry(name = "alice", uid = 1, gid = 1, gecos = "bad" + control_character(), home = "/accounts/alice", shell = "/bin/bash")
+    let dirty_user_text = inventory.user_text(dirty_user)
+    failures = failures + check(dirty_user_text.contains("bad?") and not dirty_user_text.contains(control_character()), "user text sanitizes control characters")
+    let dirty_group = inventory.GroupEntry(name = "team", gid = 2, members = ["alice" + control_character()])
+    let dirty_group_text = inventory.group_text(dirty_group)
+    failures = failures + check(dirty_group_text.contains("alice?") and not dirty_group_text.contains(control_character()), "group text sanitizes control characters")
     failures = failures + check(language.lint_arguments("scripts/bin/identity.scs").contains("--deny-warnings"), "launcher lint denies warnings")
     failures = failures + check(language.lint_arguments("tools/scripts/modules/language.scs").contains("--module") and language.lint_arguments("tools/scripts/modules/language.scs").contains("--deny-warnings"), "module lint is strict")
     failures = failures + check(not contract.mandatory().contains("reuse") and not contract.mandatory().contains("mdformat") and not contract.mandatory().contains("yamllint"), "external tools leave the gate")
@@ -375,12 +640,12 @@ function main() -> integer {
     let version = run_identity(["version"])
     failures = failures + check(exit_code_of(run_identity(["user", "create", "alice\n"])) == 2, "user name refuses a trailing newline")
     failures = failures + check(exit_code_of(run_identity(["group", "create", "dev\n"])) == 2, "group name refuses a trailing newline")
-    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.2.0", "version")
+    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.3.0", "version")
     let described_version = json_version(output_of(run_identity(["describe"])))
     let reported_version = json_version(output_of(run_identity(["version", "--json"])))
     failures = failures + check(described_version != "" and described_version == reported_version, "describe reports the version")
     let version_help = run_identity(["version", "--help"])
-    failures = failures + check(exit_code_of(version_help) == 0 and output_of(version_help).contains("usage: identity version"), "version help")
+    failures = failures + check(exit_code_of(version_help) == 0 and output_of(version_help).contains("identity [--json] version") and output_of(version_help).contains("Options:") and output_of(version_help).contains("--help"), "version help")
     let version_machine = run_identity(["version", "--json"])
     failures = failures + check(exit_code_of(version_machine) == 0, "version json exit")
     match json.decode(output_of(version_machine).trim_whitespace()) {
@@ -388,7 +653,7 @@ function main() -> integer {
             match value.as_map() {
                 ok(fields) => {
                     failures = failures + check(json_field_text(fields, "program") == "identity", "version json program")
-                    failures = failures + check(json_field_text(fields, "version") == "0.2.0", "version json version")
+                    failures = failures + check(json_field_text(fields, "version") == "0.3.0", "version json version")
                 }
                 error(_) => {
                     failures = failures + check(false, "version json object")
@@ -402,19 +667,19 @@ function main() -> integer {
     let create_synopsis = run_identity(["user", "create", "--help"])
     failures = failures + check(output_of(create_synopsis).contains("--groups <text>") and output_of(create_synopsis).contains("--shell <path>"), "user create help names the option types")
     let help = run_identity(["--help"])
-    failures = failures + check(output_of(help).contains("identity user create NAME [--groups <text>] [--shell <path>] [--apply]"), "entry synopsis mirrors the option types")
+    failures = failures + check(output_of(help).contains("identity [--apply] [--dry-run] [--json] user create NAME [--shell <path>] [--groups <text>]"), "entry synopsis mirrors the option types")
     failures = failures + check(exit_code_of(help) == 0 and output_of(help).contains("usage: identity"), "help")
-    failures = failures + check(output_of(help).contains("identity user delete"), "help lists user delete")
-    failures = failures + check(output_of(help).contains("identity group add"), "help lists group add")
-    failures = failures + check(output_of(help).contains("identity group delete"), "help lists group delete")
-    failures = failures + check(output_of(help).contains("(planned)"), "help marks planned commands")
+    failures = failures + check(output_of(help).contains("identity [--apply] [--dry-run] [--json] user delete NAME"), "help lists user delete")
+    failures = failures + check(output_of(help).contains("identity [--apply] [--dry-run] [--json] group add USER GROUP"), "help lists group add")
+    failures = failures + check(output_of(help).contains("identity [--apply] [--dry-run] [--json] group delete NAME"), "help lists group delete")
+    failures = failures + check(output_of(help).contains("permission set PATH [--mode MODE]") and not output_of(help).contains("(planned)"), "help lists the implemented surface")
     let catalogue = run_identity(["describe"])
-    failures = failures + check(exit_code_of(catalogue) == 0 and output_of(catalogue).contains("\"name\":\"user create\"") and output_of(catalogue).contains("\"planned\":true"), "describe lists the catalogue")
+    failures = failures + check(exit_code_of(catalogue) == 0 and output_of(catalogue).contains("\"name\":\"user create\"") and not output_of(catalogue).contains("\"planned\":true"), "describe lists the catalogue")
     let one_command = run_identity(["describe", "user", "create"])
     failures = failures + check(exit_code_of(one_command) == 0 and output_of(one_command).contains("\"name\":\"shell\"") and output_of(one_command).contains("\"name\":\"user create\""), "describe narrows to one command")
     failures = failures + check(exit_code_of(run_identity(["describe", "nope"])) == 2, "describe refuses an unknown domain")
     failures = failures + check(exit_code_of(run_identity(["user", "nope"])) == 2, "unknown verb refused")
-    failures = failures + check(exit_code_of(run_identity(["permission", "set", "/tmp/x"])) == 2, "planned permission command")
+    failures = failures + check(exit_code_of(run_identity(["permission", "set", "/tmp/x"])) == 2, "permission set needs an option")
     let format_character = match json.decode("\"\\u202e\"") {
         ok(value) => {
             match value.as_string() {
@@ -551,6 +816,443 @@ function main() -> integer {
     failures = failures + check(exit_code_of(delete_invalid_name) == 2, "user delete invalid name exit")
     failures = failures + check(output_of(delete_invalid_name).trim_whitespace() == "", "user delete invalid name output")
     failures = failures + check(error_of(delete_invalid_name).trim_whitespace() != "", "user delete invalid name message")
+
+    let no_arguments = run_identity([])
+    failures = failures + check(exit_code_of(no_arguments) == 0 and output_of(no_arguments).contains("usage: identity"), "entry no arguments prints usage")
+    let help_alias = run_identity(["help"])
+    failures = failures + check(exit_code_of(help_alias) == 0 and output_of(help_alias) == output_of(help), "entry help alias matches --help")
+    let version_flag = run_identity(["--version"])
+    failures = failures + check(exit_code_of(version_flag) == 0 and output_of(version_flag).trim_whitespace() == "identity 0.3.0", "entry --version alias")
+    let version_flag_machine = run_identity(["--version", "--json"])
+    failures = failures + check(exit_code_of(version_flag_machine) == 0 and output_of(version_flag_machine).contains("\"version\":\"0.3.0\""), "entry --version --json alias")
+    let version_flag_help = run_identity(["--version", "--help"])
+    failures = failures + check(exit_code_of(version_flag_help) == 0 and output_of(version_flag_help).contains("identity [--json] version") and output_of(version_flag_help).contains("Options:"), "entry --version --help alias")
+    failures = failures + check(exit_code_of(run_identity(["--version", "extra"])) == 2, "entry --version extra argument rejected")
+    let unknown_control = run_identity(["nope" + control_character()])
+    failures = failures + check(exit_code_of(unknown_control) == 2 and not output_of(unknown_control).contains(control_character()) and not error_of(unknown_control).contains(control_character()), "entry unknown command does not echo control")
+
+    let command_help_cases: list<list<string>> = [
+        ["user", "create", "--help"],
+        ["user", "delete", "--help"],
+        ["group", "create", "--help"],
+        ["group", "add", "--help"],
+        ["group", "delete", "--help"]
+    ]
+    for arguments in command_help_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 0 and output_of(result).contains("Options:") and output_of(result).contains("--help"), "command help {arguments[0]} {arguments[1]}")
+    }
+    let positional_help = run_identity(["user", "create", "alice", "--help"])
+    failures = failures + check(exit_code_of(positional_help) == 0 and output_of(positional_help).contains("identity [--apply] [--dry-run] [--json] user create"), "help after positional")
+
+    let catalogue_text = output_of(catalogue)
+    failures = failures + check(catalogue_text.contains("\"schema_version\":1") and catalogue_text.contains("\"program\":\"identity\""), "describe schema header")
+    failures = failures + check(not catalogue_text.trim_whitespace().contains("\n"), "describe is one line")
+    let command_names: list<string> = ["version", "describe", "user create", "user delete", "user list", "user lock", "user modify", "user show", "user unlock", "group create", "group add", "group delete", "group list", "group remove", "group show", "permission set", "policy plan", "policy apply", "policy rollback"]
+    for command_name in command_names {
+        failures = failures + check(catalogue_text.contains("\"name\":\"{command_name}\""), "describe lists {command_name}")
+    }
+    let group_catalogue = run_identity(["describe", "group"])
+    failures = failures + check(exit_code_of(group_catalogue) == 0 and output_of(group_catalogue).contains("\"name\":\"group add\"") and not output_of(group_catalogue).contains("\"name\":\"user create\""), "describe filters a domain")
+    failures = failures + check(exit_code_of(run_identity(["describe", "nope", "create"])) == 2, "describe refuses an unknown pair")
+    failures = failures + check(exit_code_of(run_identity(["describe", "user", "create", "extra"])) == 2, "describe refuses an extra positional")
+    let describe_help = run_identity(["describe", "--help"])
+    failures = failures + check(exit_code_of(describe_help) == 0 and output_of(describe_help).contains("identity describe"), "describe help")
+    failures = failures + check(exit_code_of(run_identity(["describe", "--json"])) == 2, "describe refuses an unknown option")
+
+    let create_terminated = run_identity(["user", "create", "--", "alice"])
+    failures = failures + check(exit_code_of(create_terminated) == 0 and output_of(create_terminated).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "terminator user create")
+    let delete_terminated = run_identity(["user", "delete", "--", "alice"])
+    failures = failures + check(exit_code_of(delete_terminated) == 0 and output_of(delete_terminated).trim_whitespace() == "userdel alice", "terminator user delete")
+    let group_create_terminated = run_identity(["group", "create", "--", "developers"])
+    failures = failures + check(exit_code_of(group_create_terminated) == 0 and output_of(group_create_terminated).trim_whitespace() == "groupadd developers", "terminator group create")
+    let group_add_terminated = run_identity(["group", "add", "--", "alice", "developers"])
+    failures = failures + check(exit_code_of(group_add_terminated) == 0 and output_of(group_add_terminated).trim_whitespace() == "gpasswd -a alice developers", "terminator group add")
+    let group_delete_terminated = run_identity(["group", "delete", "--", "developers"])
+    failures = failures + check(exit_code_of(group_delete_terminated) == 0 and output_of(group_delete_terminated).trim_whitespace() == "groupdel developers", "terminator group delete")
+    failures = failures + check(exit_code_of(run_identity(["user", "create", "alice", "--", "--shell"])) == 2, "terminator keeps a later token positional")
+    let describe_terminated = run_identity(["describe", "--", "user"])
+    failures = failures + check(exit_code_of(describe_terminated) == 0 and output_of(describe_terminated).contains("\"name\":\"user create\""), "terminator describe")
+
+    let repeated_cases: list<list<string>> = [
+        ["user", "create", "alice", "--shell", "/bin/bash", "--shell", "/bin/zsh"],
+        ["user", "create", "alice", "--groups", "developers", "--groups", "admins"],
+        ["user", "delete", "alice", "--json", "--json"],
+        ["group", "create", "developers", "--dry-run", "--dry-run"],
+        ["group", "add", "alice", "developers", "--apply", "--apply"],
+        ["group", "delete", "developers", "--json", "--json"]
+    ]
+    for arguments in repeated_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("repeated"), "repeated option [{arguments.join(" ")}]")
+    }
+    let unknown_option_cases: list<list<string>> = [
+        ["user", "create", "alice", "--bogus"],
+        ["user", "delete", "alice", "--bogus"],
+        ["group", "create", "developers", "--bogus"],
+        ["group", "add", "alice", "developers", "--bogus"],
+        ["group", "delete", "developers", "--bogus"]
+    ]
+    for arguments in unknown_option_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("unknown option"), "unknown option [{arguments.join(" ")}]")
+    }
+    let required_cases: list<list<string>> = [
+        ["user", "create"],
+        ["user", "delete"],
+        ["group", "create"],
+        ["group", "add"],
+        ["group", "add", "alice"],
+        ["group", "delete"]
+    ]
+    for arguments in required_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("required argument"), "required argument [{arguments.join(" ")}]")
+    }
+    let extra_cases: list<list<string>> = [
+        ["user", "create", "alice", "extra"],
+        ["user", "delete", "alice", "extra"],
+        ["group", "create", "developers", "extra"],
+        ["group", "add", "alice", "developers", "extra"],
+        ["group", "delete", "developers", "extra"]
+    ]
+    for arguments in extra_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("unexpected positional argument"), "extra positional [{arguments.join(" ")}]")
+    }
+
+    let long_name = "abcdefghijklmnopqrstuvwxyzabcdef"
+    let long_user = run_identity(["user", "create", long_name])
+    failures = failures + check(long_name.length() == 32 and exit_code_of(long_user) == 0 and output_of(long_user).contains(long_name), "user create accepts 32 character name")
+    let long_group = run_identity(["group", "create", long_name])
+    failures = failures + check(exit_code_of(long_group) == 0 and output_of(long_group).contains(long_name), "group create accepts 32 character name")
+    let too_long_user = run_identity(["user", "create", long_name + "g"])
+    failures = failures + check(exit_code_of(too_long_user) == 2 and error_of(too_long_user).contains("invalid user name"), "user create refuses 33 character name")
+    let too_long_group = run_identity(["group", "create", long_name + "g"])
+    failures = failures + check(exit_code_of(too_long_group) == 2 and error_of(too_long_group).contains("invalid group name"), "group create refuses 33 character name")
+    let invalid_name_cases: list<list<string>> = [
+        ["user", "create", "1alice"],
+        ["user", "create", "alice.test"],
+        ["user", "create", "--", "-alice"],
+        ["user", "create", "alice:dev"],
+        ["group", "create", "1developers"],
+        ["group", "delete", "Bad!"],
+        ["group", "add", "alice", "Bad!"],
+        ["group", "add", "Bad!", "developers"]
+    ]
+    for arguments in invalid_name_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and (error_of(result).contains("invalid user name") or error_of(result).contains("invalid group name")), "invalid name [{arguments.join(" ")}]")
+    }
+    let plain_underscore = run_identity(["user", "create", "_alice"])
+    failures = failures + check(exit_code_of(plain_underscore) == 0 and output_of(plain_underscore).contains("_alice"), "user create accepts leading underscore")
+    let early_specific = run_identity(["user", "create", "--shell", "/bin/zsh", "alice"])
+    failures = failures + check(exit_code_of(early_specific) == 0 and output_of(early_specific).trim_whitespace() == "useradd --create-home --shell /bin/zsh alice", "specific option before positional accepted")
+
+    let control_delete = run_identity(["user", "delete", control_character() + "bad"])
+    failures = failures + check(exit_code_of(control_delete) == 2 and error_of(control_delete).contains("invalid user name") and not error_of(control_delete).contains(control_character()), "user delete control name rejected")
+    let control_group_delete = run_identity(["group", "delete", control_character() + "bad"])
+    failures = failures + check(exit_code_of(control_group_delete) == 2 and error_of(control_group_delete).contains("invalid group name") and not error_of(control_group_delete).contains(control_character()), "group delete control name rejected")
+    let control_group_add_user = run_identity(["group", "add", control_character() + "alice", "developers"])
+    failures = failures + check(exit_code_of(control_group_add_user) == 2 and error_of(control_group_add_user).contains("invalid user name") and not error_of(control_group_add_user).contains(control_character()), "group add control user rejected")
+    let control_group_add_group = run_identity(["group", "add", "alice", control_character() + "developers"])
+    failures = failures + check(exit_code_of(control_group_add_group) == 2 and error_of(control_group_add_group).contains("invalid group name") and not error_of(control_group_add_group).contains(control_character()), "group add control group rejected")
+    let json_lines = output_of(machine).trim_whitespace().split("\n")
+    failures = failures + check(json_lines.length() == 1, "user create json is one line")
+
+    let early_user_create = run_identity(["--json", "user", "create", "alice"])
+    failures = failures + check_machine("global json user create", early_user_create, "useradd", "--create-home --shell /bin/bash alice")
+    let early_user_delete = run_identity(["--json", "user", "delete", "alice"])
+    failures = failures + check_machine("global json user delete", early_user_delete, "userdel", "alice")
+    let early_group_create = run_identity(["--json", "group", "create", "developers"])
+    failures = failures + check_machine("global json group create", early_group_create, "groupadd", "developers")
+    let early_group_add = run_identity(["--json", "group", "add", "alice", "developers"])
+    failures = failures + check_machine("global json group add", early_group_add, "gpasswd", "-a alice developers")
+    let early_group_delete = run_identity(["--json", "group", "delete", "developers"])
+    failures = failures + check_machine("global json group delete", early_group_delete, "groupdel", "developers")
+    let early_dry_run = run_identity(["--dry-run", "user", "create", "alice"])
+    failures = failures + check(exit_code_of(early_dry_run) == 0 and output_of(early_dry_run).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "global dry-run before command")
+    let early_mixed = run_identity(["--json", "--dry-run", "group", "add", "alice", "developers"])
+    failures = failures + check(exit_code_of(early_mixed) == 0 and output_of(early_mixed).contains("\"-a\"") and output_of(early_mixed).contains("\"alice\""), "global options combine before command")
+    let early_version = run_identity(["--json", "version"])
+    failures = failures + check(exit_code_of(early_version) == 0 and output_of(early_version).contains("\"version\":\"0.3.0\""), "global json before version")
+    let early_version_flag = run_identity(["--json", "--version"])
+    failures = failures + check(exit_code_of(early_version_flag) == 0 and output_of(early_version_flag).contains("\"version\":\"0.3.0\""), "global json before --version")
+    failures = failures + check(exit_code_of(run_identity(["--json"])) == 2, "entry global option without command")
+    let entry_terminator = run_identity(["--", "version"])
+    failures = failures + check(exit_code_of(entry_terminator) == 0 and output_of(entry_terminator).trim_whitespace() == "identity 0.3.0", "entry terminator before command")
+    let terminator_option = run_identity(["--", "user", "create", "alice", "--json"])
+    failures = failures + check(exit_code_of(terminator_option) == 2 and error_of(terminator_option).contains("unexpected positional argument"), "entry terminator keeps command options positional")
+    let terminator_version_option = run_identity(["--", "version", "--json"])
+    failures = failures + check(exit_code_of(terminator_version_option) == 2 and error_of(terminator_version_option).contains("unexpected positional argument"), "entry terminator keeps version options positional")
+    let terminator_with_global = run_identity(["--json", "--", "user", "create", "alice"])
+    failures = failures + check(exit_code_of(terminator_with_global) == 0 and output_of(terminator_with_global).contains("\"program\":\"useradd\""), "entry global before terminator")
+    let global_dry_run_cases: list<list<string>> = [
+        ["--dry-run", "user", "delete", "alice"],
+        ["--dry-run", "group", "create", "developers"],
+        ["--dry-run", "group", "add", "alice", "developers"],
+        ["--dry-run", "group", "delete", "developers"]
+    ]
+    let global_dry_run_plans: list<string> = [
+        "userdel alice",
+        "groupadd developers",
+        "gpasswd -a alice developers",
+        "groupdel developers"
+    ]
+    let mutable dry_run_index = 0
+    while dry_run_index < global_dry_run_cases.length() {
+        let result = run_identity(global_dry_run_cases[dry_run_index])
+        failures = failures + check(exit_code_of(result) == 0 and output_of(result).trim_whitespace() == global_dry_run_plans[dry_run_index], "global dry-run before [{global_dry_run_cases[dry_run_index].join(" ")}]")
+        dry_run_index = dry_run_index + 1
+    }
+    let early_unknown = run_identity(["--bogus", "user", "create", "alice"])
+    failures = failures + check(exit_code_of(early_unknown) == 2 and error_of(early_unknown).contains("unknown option --bogus") and error_of(early_unknown).contains("usage:"), "entry unknown leading option")
+    let leading_specific = run_identity(["--shell", "/bin/zsh", "user", "create", "alice"])
+    failures = failures + check(exit_code_of(leading_specific) == 2 and error_of(leading_specific).contains("unknown option --shell"), "entry refuses a specific option before the command")
+
+    let help_command = run_identity(["--help", "user", "create"])
+    failures = failures + check(exit_code_of(help_command) == 0 and output_of(help_command).contains("identity [--apply] [--dry-run] [--json] user create") and output_of(help_command).contains("Options:"), "help before command")
+    let help_command_alias = run_identity(["help", "group", "add"])
+    failures = failures + check(exit_code_of(help_command_alias) == 0 and output_of(help_command_alias).contains("identity [--apply] [--dry-run] [--json] group add"), "help alias before command")
+    let help_version = run_identity(["--help", "version"])
+    failures = failures + check(exit_code_of(help_version) == 0 and output_of(help_version).contains("identity [--json] version"), "help before version")
+    let help_domain = run_identity(["--help", "user"])
+    failures = failures + check(exit_code_of(help_domain) == 0 and output_of(help_domain).contains("identity user create") and output_of(help_domain).contains("identity user delete"), "help before a domain")
+    let help_domain_alias = run_identity(["help", "group"])
+    failures = failures + check(exit_code_of(help_domain_alias) == 0 and output_of(help_domain_alias).contains("identity group add"), "help alias before a domain")
+    failures = failures + check(exit_code_of(run_identity(["--help", "extra"])) == 2, "help refuses an unknown target")
+    failures = failures + check(exit_code_of(run_identity(["help", "user", "create", "extra"])) == 2, "help refuses an extra token")
+    failures = failures + check(exit_code_of(run_identity(["--help", "--json"])) == 2, "help refuses a trailing option")
+
+    let user_domain = run_identity(["user"])
+    failures = failures + check(exit_code_of(user_domain) == 2 and error_of(user_domain).contains("missing command for user") and error_of(user_domain).contains("identity user create"), "domain without verb names the verbs")
+    let group_domain = run_identity(["group"])
+    failures = failures + check(exit_code_of(group_domain) == 2 and error_of(group_domain).contains("missing command for group") and error_of(group_domain).contains("identity group add"), "group domain without verb names the verbs")
+    let permission_domain = run_identity(["permission"])
+    failures = failures + check(exit_code_of(permission_domain) == 2 and error_of(permission_domain).contains("identity permission set"), "permission domain without verb names the verb")
+    let policy_domain = run_identity(["policy"])
+    failures = failures + check(exit_code_of(policy_domain) == 2 and error_of(policy_domain).contains("identity policy apply") and error_of(policy_domain).contains("identity policy plan"), "policy domain without verb names the verbs")
+    let user_domain_help = run_identity(["user", "--help"])
+    failures = failures + check(exit_code_of(user_domain_help) == 0 and output_of(user_domain_help).contains("identity user create") and output_of(user_domain_help).contains("identity user delete"), "domain help after domain")
+    let permission_domain_help = run_identity(["permission", "--help"])
+    failures = failures + check(exit_code_of(permission_domain_help) == 0 and output_of(permission_domain_help).contains("identity permission set"), "permission domain help")
+
+    let permission_no_option = run_identity(["permission", "set", "/tmp/x"])
+    failures = failures + check(exit_code_of(permission_no_option) == 2 and error_of(permission_no_option).contains("needs at least one of"), "permission set refusal")
+    let missing_policy_plan = run_identity(["policy", "plan", "/tmp/missing-policy.json"])
+    failures = failures + check(exit_code_of(missing_policy_plan) == 2 and error_of(missing_policy_plan).contains("cannot read policy file"), "policy plan refuses a missing file")
+    let missing_policy_apply = run_identity(["policy", "apply", "/tmp/missing-policy.json"])
+    failures = failures + check(exit_code_of(missing_policy_apply) == 2 and error_of(missing_policy_apply).contains("cannot read policy file"), "policy apply refuses a missing file")
+    let permission_help = run_identity(["permission", "set", "--help"])
+    failures = failures + check(exit_code_of(permission_help) == 0 and output_of(permission_help).contains("permission set PATH [--mode MODE]"), "permission help")
+    let policy_help = run_identity(["policy", "apply", "--help"])
+    failures = failures + check(exit_code_of(policy_help) == 0 and output_of(policy_help).contains("policy apply FILE"), "policy help")
+    let permission_mode = run_identity(["permission", "set", "/accounts/alice", "--mode", "0755"])
+    failures = failures + check(exit_code_of(permission_mode) == 0 and output_of(permission_mode).trim_whitespace() == "chmod 0755 /accounts/alice", "permission mode plan")
+    let permission_mode_short = run_identity(["permission", "set", "/accounts/alice", "--mode", "755"])
+    failures = failures + check(exit_code_of(permission_mode_short) == 0 and output_of(permission_mode_short).trim_whitespace() == "chmod 755 /accounts/alice", "permission three digit mode plan")
+    let permission_group = run_identity(["permission", "set", "/accounts/alice", "--group", "developers"])
+    failures = failures + check(exit_code_of(permission_group) == 0 and output_of(permission_group).trim_whitespace() == "chown :developers /accounts/alice", "permission group plan")
+    let permission_all = run_identity(["permission", "set", "/accounts/alice", "--mode", "0750", "--owner", "alice", "--group", "developers"])
+    failures = failures + check(exit_code_of(permission_all) == 0 and output_of(permission_all).trim_whitespace() == "chown alice:developers /accounts/alice\nchmod 0750 /accounts/alice", "permission owner group mode plan")
+    let permission_json = run_identity(["permission", "set", "/accounts/alice", "--mode", "0644", "--owner", "1000", "--json"])
+    failures = failures + check(exit_code_of(permission_json) == 0 and output_of(permission_json).contains("\"schema_version\":1") and output_of(permission_json).contains("\"program\":\"chown\"") and output_of(permission_json).contains("\"program\":\"chmod\""), "permission json plan")
+    let permission_bad_mode = run_identity(["permission", "set", "/accounts/alice", "--mode", "75"])
+    failures = failures + check(exit_code_of(permission_bad_mode) == 2 and error_of(permission_bad_mode).contains("invalid mode"), "permission invalid mode")
+    let permission_bad_owner = run_identity(["permission", "set", "/accounts/alice", "--owner", "Bad!"])
+    failures = failures + check(exit_code_of(permission_bad_owner) == 2 and error_of(permission_bad_owner).contains("invalid owner"), "permission invalid owner")
+    let permission_bad_path = run_identity(["permission", "set", "relative", "--mode", "0644"])
+    failures = failures + check(exit_code_of(permission_bad_path) == 2 and error_of(permission_bad_path).contains("invalid path"), "permission invalid path")
+    let permission_space_path = run_identity(["permission", "set", "/accounts/a b", "--mode", "0644"])
+    failures = failures + check(exit_code_of(permission_space_path) == 2 and error_of(permission_space_path).contains("invalid path"), "permission refuses a space path")
+    let permission_shell_path = run_identity(["permission", "set", "/accounts/a;id", "--mode", "0644"])
+    failures = failures + check(exit_code_of(permission_shell_path) == 2 and error_of(permission_shell_path).contains("invalid path"), "permission refuses a shell metacharacter path")
+    let permission_dot_path = run_identity(["permission", "set", "/accounts/../etc", "--mode", "0644"])
+    failures = failures + check(exit_code_of(permission_dot_path) == 2 and error_of(permission_dot_path).contains("invalid path"), "permission refuses dot-dot path")
+    failures = failures + check_error_document("refusal user name", run_identity(["user", "create", "Bad!", "--json"]), "invalid_value", "name", "invalid user name")
+    failures = failures + check_error_document("refusal group name", run_identity(["group", "create", "Bad!", "--json"]), "invalid_value", "name", "invalid group name")
+    failures = failures + check_error_document("refusal group add user", run_identity(["group", "add", "Bad!", "developers", "--json"]), "invalid_value", "user", "invalid user name")
+    failures = failures + check_error_document("refusal group add group", run_identity(["group", "add", "alice", "Bad!", "--json"]), "invalid_value", "group", "invalid group name")
+    failures = failures + check_error_document("refusal shell", run_identity(["user", "create", "alice", "--shell", "relative", "--json"]), "invalid_value", "shell", "invalid shell path")
+    failures = failures + check_error_document("refusal groups", run_identity(["user", "create", "alice", "--groups", "bad group", "--json"]), "invalid_value", "groups", "invalid group name")
+    failures = failures + check_error_document("refusal permission path", run_identity(["permission", "set", "relative", "--mode", "0644", "--json"]), "invalid_value", "path", "invalid path")
+    failures = failures + check_error_document("refusal mode", run_identity(["permission", "set", "/accounts/alice", "--mode", "75", "--json"]), "invalid_value", "mode", "invalid mode")
+    failures = failures + check_error_document("refusal owner", run_identity(["permission", "set", "/accounts/alice", "--owner", "Bad!", "--json"]), "invalid_value", "owner", "invalid owner")
+    failures = failures + check_error_document("refusal permission group", run_identity(["permission", "set", "/accounts/alice", "--group", "Bad!", "--json"]), "invalid_value", "group", "invalid group")
+    failures = failures + check_error_document("refusal permission options", run_identity(["permission", "set", "/accounts/alice", "--json"]), "missing_option", "options", "permission set needs at least one of --mode, --owner or --group")
+    failures = failures + check_error_document("refusal modify options", run_identity(["user", "modify", "alice", "--json"]), "missing_option", "options", "user modify needs at least one change option")
+    failures = failures + check_error_document("refusal modify shell", run_identity(["user", "modify", "alice", "--shell", "relative", "--json"]), "invalid_value", "shell", "invalid shell path")
+    failures = failures + check_error_document("refusal modify comment", run_identity(["user", "modify", "alice", "--comment", "bad" + control_character(), "--json"]), "invalid_value", "comment", "invalid comment")
+    failures = failures + check_error_document("refusal modify home", run_identity(["user", "modify", "alice", "--home", "relative", "--json"]), "invalid_value", "home", "invalid home path")
+    failures = failures + check_error_document("refusal purge confirm", run_identity(["user", "delete", "alice", "--purge-home", "--apply", "--json"]), "confirmation_required", "--confirm", "user delete --purge-home is irreversible and needs --confirm")
+    failures = failures + check_policy_cases()
+
+    let empty_group_cases: list<list<string>> = [
+        ["user", "create", "alice", "--groups", ""],
+        ["user", "create", "alice", "--groups", "developers,"],
+        ["user", "create", "alice", "--groups", ",developers"],
+        ["user", "create", "alice", "--groups", "developers,,admins"]
+    ]
+    for arguments in empty_group_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("invalid group name"), "empty group segment refused [{arguments.join(" ")}]")
+    }
+    let group_members_existing = run_identity(["user", "create", "alice", "--groups", "My.Group,developers"])
+    failures = failures + check(exit_code_of(group_members_existing) == 0 and output_of(group_members_existing).trim_whitespace() == "useradd --create-home --shell /bin/bash --groups My.Group,developers alice", "user create accepts existing-style group names")
+    let member_dotted = run_identity(["group", "add", "alice.smith", "My.Group"])
+    failures = failures + check(exit_code_of(member_dotted) == 0 and output_of(member_dotted).trim_whitespace() == "gpasswd -a alice.smith My.Group", "group add accepts existing-style names")
+    let delete_dotted = run_identity(["user", "delete", "alice.smith"])
+    failures = failures + check(exit_code_of(delete_dotted) == 0 and output_of(delete_dotted).trim_whitespace() == "userdel alice.smith", "user delete accepts dotted name")
+    let delete_upper = run_identity(["user", "delete", "Alice"])
+    failures = failures + check(exit_code_of(delete_upper) == 0 and output_of(delete_upper).trim_whitespace() == "userdel Alice", "user delete accepts uppercase name")
+    let delete_dollar = run_identity(["user", "delete", "alice$"])
+    failures = failures + check(exit_code_of(delete_dollar) == 0 and output_of(delete_dollar).trim_whitespace() == "userdel 'alice$'", "user delete accepts trailing dollar")
+    let group_delete_upper = run_identity(["group", "delete", "My.Group"])
+    failures = failures + check(exit_code_of(group_delete_upper) == 0 and output_of(group_delete_upper).trim_whitespace() == "groupdel My.Group", "group delete accepts dotted uppercase name")
+    let create_upper = run_identity(["group", "create", "Alice"])
+    failures = failures + check(exit_code_of(create_upper) == 2 and error_of(create_upper).contains("invalid group name"), "group create stays strict")
+    let delete_leading_digit = run_identity(["user", "delete", "1alice"])
+    failures = failures + check(exit_code_of(delete_leading_digit) == 2 and error_of(delete_leading_digit).contains("invalid user name"), "existing name refuses leading digit")
+    let delete_leading_hyphen = run_identity(["user", "delete", "--", "-alice"])
+    failures = failures + check(exit_code_of(delete_leading_hyphen) == 2 and error_of(delete_leading_hyphen).contains("invalid user name"), "existing name refuses leading hyphen")
+    let delete_bang = run_identity(["user", "delete", "alice!"])
+    failures = failures + check(exit_code_of(delete_bang) == 2 and error_of(delete_bang).contains("invalid user name"), "existing name refuses bang")
+
+    let bad_shell_cases: list<list<string>> = [
+        ["user", "create", "alice", "--shell", "/bin/../bin/bash"],
+        ["user", "create", "alice", "--shell", "/bin/"],
+        ["user", "create", "alice", "--shell", "/bin//bash"],
+        ["user", "create", "alice", "--shell", "/bin/./bash"]
+    ]
+    for arguments in bad_shell_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("invalid shell path"), "unnormalized shell refused [{arguments.join(" ")}]")
+    }
+    let normalized_shell = run_identity(["user", "create", "alice", "--shell", "/usr/bin/zsh"])
+    failures = failures + check(exit_code_of(normalized_shell) == 0 and output_of(normalized_shell).trim_whitespace() == "useradd --create-home --shell /usr/bin/zsh alice", "normalized shell accepted")
+
+    let man_text = filesystem.read_file(root_path() / "debian" / "identity.1").value_or("").replace("\\-", "-")
+    failures = failures + check(man_text.contains("identity 0.3.0"), "man page carries the version")
+    let common_option_names: list<string> = ["apply", "dry-run", "json"]
+    let common_option_flags: list<string> = ["--apply", "--dry-run", "--json", "--help", "--"]
+    for option_flag in common_option_flags {
+        failures = failures + check(man_text.contains(option_flag), "man page documents {option_flag}")
+    }
+    failures = failures + check(man_text.contains("--state") and man_text.contains("policy rollback") and man_text.contains("incomplete"), "man page documents state and rollback")
+    let security_text = filesystem.read_file(root_path() / "SECURITY.md").value_or("")
+    failures = failures + check(security_text.contains("--state") and security_text.contains("policy rollback") and security_text.contains("irreversible"), "security policy documents state and rollback")
+    let readme_text = filesystem.read_file(root_path() / "README.md").value_or("")
+    failures = failures + check(readme_text.contains("--state") and readme_text.contains("policy rollback"), "readme documents state and rollback")
+    let changelog_text = filesystem.read_file(root_path() / "CHANGELOG.md").value_or("")
+    failures = failures + check(changelog_text.contains("--state") and changelog_text.contains("policy rollback"), "changelog documents state and rollback")
+    let empty_filter = run_identity(["describe", ""])
+    failures = failures + check(exit_code_of(empty_filter) == 0 and output_of(empty_filter) == output_of(catalogue), "describe empty filter lists the catalogue")
+    match json.decode(catalogue_text.trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    failures = failures + check(json_field_integer(fields, "schema_version") == 1, "describe schema version")
+                    failures = failures + check(json_field_text(fields, "program") == "identity", "describe schema program")
+                    failures = failures + check(json_field_text(fields, "version") == described_version, "describe schema version matches version")
+                    let described_commands = json_field_objects(fields, "commands")
+                    failures = failures + check(described_commands.length() == 19, "describe lists every command")
+                    for entry in described_commands {
+                        let command_name = json_field_text(entry, "name")
+                        let description = json_field_text(entry, "description")
+                        let options = json_field_objects(entry, "options")
+                        let positionals = json_field_objects(entry, "positionals")
+                        failures = failures + check(command_name != "" and description != "" and json_has_field(entry, "planned"), "describe entry fields {command_name}")
+                        failures = failures + check(man_text.contains(command_name), "man page lists {command_name}")
+                        failures = failures + check(output_of(help).contains(description), "usage lists {command_name}")
+                        let command_index = description.index_of(command_name).value_or(-1)
+                        let mutable help_arguments: list<string> = []
+                        for part in command_name.split(" ") {
+                            help_arguments.append(part)
+                        }
+                        help_arguments.append("--help")
+                        let command_help = run_identity(help_arguments)
+                        failures = failures + check(exit_code_of(command_help) == 0 and output_of(command_help).contains(description), "generated help for {command_name}")
+                        for option_entry in options {
+                            let option_name = json_field_text(option_entry, "name")
+                            let option_index = description.index_of("--{option_name}").value_or(-1)
+                            failures = failures + check(json_has_field(option_entry, "kind") and json_has_field(option_entry, "required") and json_has_field(option_entry, "allowed") and not json_field_boolean(option_entry, "positional"), "describe option schema {command_name} {option_name}")
+                            failures = failures + check(output_of(command_help).contains("--{option_name}"), "help lists option {command_name} --{option_name}")
+                            failures = failures + check(man_text.contains("--{option_name}"), "man page lists option {command_name} --{option_name}")
+                            if common_option_names.contains(option_name) {
+                                failures = failures + check(option_index >= 0 and option_index < command_index, "global option first {command_name} --{option_name}")
+                            } else {
+                                failures = failures + check(option_index > command_index, "specific option last {command_name} --{option_name}")
+                            }
+                        }
+                        for positional_entry in positionals {
+                            let positional_name = json_field_text(positional_entry, "name")
+                            failures = failures + check(json_has_field(positional_entry, "kind") and json_has_field(positional_entry, "required") and json_field_boolean(positional_entry, "positional"), "describe positional schema {command_name} {positional_name}")
+                            failures = failures + check(output_of(command_help).contains(positional_name), "help lists positional {command_name} {positional_name}")
+                            failures = failures + check(description.contains(positional_name.uppercased()), "synopsis lists positional {command_name} {positional_name}")
+                        }
+                    }
+                }
+                error(_) => {
+                    failures = failures + check(false, "describe schema object")
+                }
+            }
+        }
+        error(_) => {
+            failures = failures + check(false, "describe schema decode")
+        }
+    }
+    let modify_quoted = run_identity(["user", "modify", "alice", "--comment", "Alice Smith"])
+    failures = failures + check(exit_code_of(modify_quoted) == 0 and output_of(modify_quoted).trim_whitespace() == "usermod --comment 'Alice Smith' alice", "human plan quotes an argument with a space")
+    let modify_all = run_identity(["user", "modify", "alice", "--shell", "/bin/zsh", "--comment", "Engineer", "--home", "/accounts/alice"])
+    failures = failures + check(exit_code_of(modify_all) == 0 and output_of(modify_all).trim_whitespace() == "usermod --shell /bin/zsh --comment Engineer --home /accounts/alice alice", "user modify renders options in order")
+    let modify_shell = run_identity(["user", "modify", "alice", "--shell", "/bin/zsh"])
+    failures = failures + check(exit_code_of(modify_shell) == 0 and output_of(modify_shell).trim_whitespace() == "usermod --shell /bin/zsh alice", "user modify shell only")
+    let modify_none = run_identity(["user", "modify", "alice"])
+    failures = failures + check(exit_code_of(modify_none) == 2 and error_of(modify_none).contains("needs at least one change option"), "user modify requires a change option")
+    let modify_bad_shell = run_identity(["user", "modify", "alice", "--shell", "/bin/../bash"])
+    failures = failures + check(exit_code_of(modify_bad_shell) == 2 and error_of(modify_bad_shell).contains("invalid shell path"), "user modify refuses unnormalized shell")
+    let modify_bad_home = run_identity(["user", "modify", "alice", "--home", "relative"])
+    failures = failures + check(exit_code_of(modify_bad_home) == 2 and error_of(modify_bad_home).contains("invalid home path"), "user modify refuses relative home")
+    let modify_bad_comment = run_identity(["user", "modify", "alice", "--comment", "bad" + control_character()])
+    failures = failures + check(exit_code_of(modify_bad_comment) == 2 and error_of(modify_bad_comment).contains("invalid comment") and not error_of(modify_bad_comment).contains(control_character()), "user modify refuses control comment")
+    let modify_bad_name = run_identity(["user", "modify", "Bad!", "--shell", "/bin/zsh"])
+    failures = failures + check(exit_code_of(modify_bad_name) == 2 and error_of(modify_bad_name).contains("invalid user name"), "user modify refuses invalid name")
+    let lock_plain = run_identity(["user", "lock", "alice"])
+    failures = failures + check(exit_code_of(lock_plain) == 0 and output_of(lock_plain).trim_whitespace() == "usermod --lock alice", "user lock renders")
+    let unlock_plain = run_identity(["user", "unlock", "alice"])
+    failures = failures + check(exit_code_of(unlock_plain) == 0 and output_of(unlock_plain).trim_whitespace() == "usermod --unlock alice", "user unlock renders")
+    let lock_invalid = run_identity(["user", "lock", "Bad!"])
+    failures = failures + check(exit_code_of(lock_invalid) == 2 and error_of(lock_invalid).contains("invalid user name"), "user lock invalid name")
+    let group_remove_plain = run_identity(["group", "remove", "alice.smith", "My.Group"])
+    failures = failures + check(exit_code_of(group_remove_plain) == 0 and output_of(group_remove_plain).trim_whitespace() == "gpasswd -d alice.smith My.Group", "group remove renders")
+    let group_remove_invalid_user = run_identity(["group", "remove", "Bad!", "developers"])
+    failures = failures + check(exit_code_of(group_remove_invalid_user) == 2 and error_of(group_remove_invalid_user).contains("invalid user name"), "group remove invalid user")
+    let group_remove_invalid_group = run_identity(["group", "remove", "alice", "Bad!"])
+    failures = failures + check(exit_code_of(group_remove_invalid_group) == 2 and error_of(group_remove_invalid_group).contains("invalid group name"), "group remove invalid group")
+    let delete_purge = run_identity(["user", "delete", "alice", "--purge-home"])
+    failures = failures + check(exit_code_of(delete_purge) == 0 and output_of(delete_purge).trim_whitespace() == "userdel --remove alice", "user delete purge home renders")
+    let delete_purge_json = run_identity(["user", "delete", "alice", "--purge-home", "--json"])
+    failures = failures + check_machine("user delete purge home", delete_purge_json, "userdel", "--remove alice")
+    let delete_purge_dry = run_identity(["--dry-run", "user", "delete", "alice", "--purge-home"])
+    failures = failures + check(exit_code_of(delete_purge_dry) == 0 and output_of(delete_purge_dry).trim_whitespace() == "userdel --remove alice", "user delete purge home dry-run")
+    let modify_dry = run_identity(["--dry-run", "user", "modify", "alice", "--shell", "/bin/zsh"])
+    failures = failures + check(exit_code_of(modify_dry) == 0 and output_of(modify_dry).trim_whitespace() == "usermod --shell /bin/zsh alice", "user modify dry-run")
+    let modify_json = run_identity(["user", "modify", "alice", "--shell", "/bin/zsh", "--json"])
+    failures = failures + check_machine("user modify", modify_json, "usermod", "--shell /bin/zsh alice")
+    let lock_dry = run_identity(["--dry-run", "user", "lock", "alice"])
+    failures = failures + check(exit_code_of(lock_dry) == 0 and output_of(lock_dry).trim_whitespace() == "usermod --lock alice", "user lock dry-run")
+    let lock_json = run_identity(["user", "lock", "alice", "--json"])
+    failures = failures + check_machine("user lock", lock_json, "usermod", "--lock alice")
+    let unlock_dry = run_identity(["--dry-run", "user", "unlock", "alice"])
+    failures = failures + check(exit_code_of(unlock_dry) == 0 and output_of(unlock_dry).trim_whitespace() == "usermod --unlock alice", "user unlock dry-run")
+    let unlock_json = run_identity(["user", "unlock", "alice", "--json"])
+    failures = failures + check_machine("user unlock", unlock_json, "usermod", "--unlock alice")
+    let unlock_invalid = run_identity(["user", "unlock", "Bad!"])
+    failures = failures + check(exit_code_of(unlock_invalid) == 2 and error_of(unlock_invalid).contains("invalid user name"), "user unlock invalid name")
+    let group_remove_dry = run_identity(["--dry-run", "group", "remove", "alice", "developers"])
+    failures = failures + check(exit_code_of(group_remove_dry) == 0 and output_of(group_remove_dry).trim_whitespace() == "gpasswd -d alice developers", "group remove dry-run")
+    let group_remove_json = run_identity(["group", "remove", "alice", "developers", "--json"])
+    failures = failures + check_machine("group remove", group_remove_json, "gpasswd", "-d alice developers")
     if failures == 0 {
         io.write_standard_output_line("PASS tests")
         return 0

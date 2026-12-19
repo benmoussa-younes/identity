@@ -4,40 +4,33 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/inventory.scs" as inventory
 import "../../modules/group.scs" as group
 import "../../modules/user.scs" as user
 
-function split_groups(text: string) -> list<string> {
-    let mutable names: list<string> = []
-    for name in text.split(",") {
-        if name != "" {
-            names.append(name)
-        }
-    }
-    return names
+function declared_effects() -> list<run_request> {
+    return [process.request("useradd", []), process.request("getent", [])]
 }
 
 let definition = catalogue.user_create_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let name = command_line.optional_text(parsed, "name") or exit(2, "identity: user create requires NAME")
+let name = command_line.optional_text(parsed, "name").value_or("")
 if not user.name_valid(name) {
-    command_line.refuse("invalid user name")
+    command_line.refuse(code = "invalid_value", field = "name", message = "invalid user name")
 }
 
 let shell_path = command_line.optional_path(parsed, "shell").value_or("/bin/bash".to_path())
 let shell = shell_path.to_string()
 if not user.shell_valid(shell) {
-    command_line.refuse("invalid shell path")
+    command_line.refuse(code = "invalid_value", field = "shell", message = "invalid shell path")
 }
 let mutable groups: list<string> = []
 match command_line.optional_text(parsed, "groups") {
     some(value) => {
-        groups = split_groups(value)
-        for member in groups {
-            if not group.name_valid(member) {
-                command_line.refuse("invalid group name")
-            }
+        if not group.member_list_valid(value) {
+            command_line.refuse(code = "invalid_value", field = "groups", message = "invalid group name")
         }
+        groups = value.split(",")
     }
     none => {}
 }
@@ -45,6 +38,12 @@ match command_line.optional_text(parsed, "groups") {
 let creation_arguments = user.creation_arguments(name = name, shell = shell, groups = groups)
 if command_line.apply_requested(parsed) {
     command_line.ensure_trusted("useradd")
-    command_line.run(process.request("useradd", creation_arguments))
+    match inventory.existing_user_failure(name) {
+        some(failure) => {
+            command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
+        }
+        none => {}
+    }
+    command_line.run_program(program = "useradd", arguments = creation_arguments, parsed = parsed)
 }
 command_line.print_plan("useradd", creation_arguments, parsed)

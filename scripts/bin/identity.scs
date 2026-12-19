@@ -18,24 +18,76 @@ function usage_line(text: string, to_error: boolean) -> unit {
 function usage(to_error: boolean) -> unit {
     usage_line("identity — users, groups, permissions and policies", to_error)
     usage_line("", to_error)
-    usage_line("usage: identity <command> [arguments]", to_error)
+    usage_line("usage: identity [options] <command> [arguments]", to_error)
     usage_line("", to_error)
     usage_line("  identity --help", to_error)
-    usage_line("  identity version", to_error)
+    usage_line("  identity help [COMMAND]", to_error)
+    usage_line("  identity --version", to_error)
+    usage_line("  identity [--json] version", to_error)
     usage_line("  identity describe [DOMAIN] [VERB]", to_error)
     usage_line("", to_error)
-    usage_line("  identity user create NAME [--groups <text>] [--shell <path>] [--apply]", to_error)
-    usage_line("  identity user delete NAME [--apply]", to_error)
-    usage_line("  identity group create NAME [--apply]", to_error)
-    usage_line("  identity group add USER GROUP [--apply]", to_error)
-    usage_line("  identity group delete NAME [--apply]", to_error)
-    usage_line("  identity permission set PATH [--mode MODE] [--owner USER] [--group GROUP] [--apply] (planned)", to_error)
-    usage_line("  identity policy plan FILE (planned)", to_error)
-    usage_line("  identity policy apply FILE [--apply] (planned)", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] user create NAME [--shell <path>] [--groups <text>]", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] user delete NAME [--purge-home] [--confirm]", to_error)
+    usage_line("  identity [--json] user list", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] user lock NAME", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] user modify NAME [--shell <path>] [--comment <text>] [--home <path>]", to_error)
+    usage_line("  identity [--json] user show NAME", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] user unlock NAME", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] group create NAME", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] group add USER GROUP", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] group delete NAME", to_error)
+    usage_line("  identity [--json] group list", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] group remove USER GROUP", to_error)
+    usage_line("  identity [--json] group show NAME", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] permission set PATH [--mode MODE] [--owner USER] [--group GROUP]", to_error)
+    usage_line("  identity [--json] policy plan FILE", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] policy apply FILE [--state <path>]", to_error)
+    usage_line("  identity [--apply] [--dry-run] [--json] policy rollback STATE_FILE", to_error)
 }
 
-function version_usage() -> unit {
-    io.write_standard_output_line("usage: identity version [--json]")
+function sanitized(text: string) -> string {
+    match text.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
+        ok(clean) => {
+            return clean
+        }
+        error(_) => {
+            return "?"
+        }
+    }
+}
+
+function json_requested(arguments: list<string>) -> boolean {
+    for item in arguments {
+        if item == "--" {
+            return false
+        }
+        if item == "--json" {
+            return true
+        }
+    }
+    return false
+}
+
+function entry_error(code: string, field: string, message: string) -> unit {
+    if json_requested(process.arguments()) {
+        let mutable error_fields: map<string, json_value> = {}
+        error_fields["code"] = json.from_string(code)
+        error_fields["field"] = json.from_string(field)
+        error_fields["message"] = json.from_string(message)
+        let mutable fields: map<string, json_value> = {}
+        fields["schema_version"] = json.from_integer(1)
+        fields["error"] = json.object(error_fields)
+        match json.encode(json.object(fields)) {
+            ok(text) => {
+                io.write_standard_error_line(text)
+            }
+            error(_) => {
+                io.write_standard_error_line("identity: {message}")
+            }
+        }
+    } else {
+        io.write_standard_error_line("identity: {message}")
+    }
 }
 
 function command_name_valid(value: string) -> boolean {
@@ -97,6 +149,49 @@ function command_path(bin: path, arguments: list<string>) -> result<CommandTarge
     }
 }
 
+function domain_verbs(bin: path, domain: string) -> list<string> {
+    if not command_name_valid(domain) {
+        return []
+    }
+    let commands = (bin.parent().parent() / "commands").normalized()
+    let root = filesystem.get_real_path(commands).value_or(commands)
+    match filesystem.list_directory(root / domain) {
+        ok(entries) => {
+            let mutable verbs: list<string> = []
+            for entry in entries {
+                let name = entry.path.base_name()
+                if entry.kind == "file" and name.ends_with(".scs") {
+                    verbs.append(name.strip_suffix(".scs"))
+                }
+            }
+            return verbs.sorted()
+        }
+        error(_) => {
+            return []
+        }
+    }
+}
+
+function domain_usage(domain: string, verbs: list<string>, to_error: boolean) -> unit {
+    usage_line("usage: identity {domain} <verb> [arguments]", to_error)
+    usage_line("", to_error)
+    for verb in verbs {
+        usage_line("  identity {domain} {verb}", to_error)
+    }
+}
+
+function report_unknown(arguments: list<string>) -> unit {
+    let mutable label = arguments[0]
+    if arguments.length() >= 2 and command_name_valid(arguments[1]) {
+        label = "{arguments[0]} {arguments[1]}"
+    }
+    entry_error(code = "unknown_command", field = "command", message = "unknown command: {sanitized(label)}")
+    if not json_requested(process.arguments()) {
+        usage(true)
+    }
+    process.exit_with_code(2)
+}
+
 function executable_path() -> result<string, string> {
     match filesystem.read_link("/proc/self/exe".to_path()) {
         ok(executable) => {
@@ -119,6 +214,58 @@ function script_bin() -> path {
     }
 }
 
+function dispatch(target: CommandTarget, remaining: list<string>) -> unit {
+    let mutable request_arguments: list<string> = ["run", target.path.to_string()]
+    for item in remaining {
+        request_arguments.append(item)
+    }
+    match executable_path() {
+        ok(program) => {
+            match process.run_inherit(process.request(program, request_arguments)) {
+                ok(exit_code) => {
+                    process.exit_with_code(exit_code)
+                }
+                error(failure) => {
+                    io.write_standard_error_line("identity: {failure.message}")
+                    process.exit_with_code(2)
+                }
+            }
+        }
+        error(message) => {
+            io.write_standard_error_line("identity: {message}")
+            process.exit_with_code(2)
+        }
+    }
+}
+
+function show_help(bin: path, tokens: list<string>) -> unit {
+    if tokens.length() == 0 {
+        usage(false)
+        process.exit_with_code(0)
+    }
+    match command_path(bin = bin, arguments = tokens) {
+        ok(target) => {
+            if filesystem.path_exists(target.path) {
+                if tokens.length() > target.consumed {
+                    entry_error(code = "usage_error", field = "argument", message = "unexpected argument")
+                    process.exit_with_code(2)
+                }
+                dispatch(target = target, remaining = ["--help"])
+            } else {
+                let verbs = domain_verbs(bin = bin, domain = tokens[0])
+                if verbs.length() > 0 and tokens.length() == 1 {
+                    domain_usage(domain = tokens[0], verbs = verbs, to_error = false)
+                    process.exit_with_code(0)
+                }
+                report_unknown(arguments = tokens)
+            }
+        }
+        error(_) => {
+            report_unknown(arguments = tokens)
+        }
+    }
+}
+
 let arguments = process.arguments()
 
 if arguments.length() == 0 {
@@ -126,95 +273,108 @@ if arguments.length() == 0 {
     process.exit_with_code(0)
 }
 
-if arguments[0] == "--help" or arguments[0] == "help" {
-    usage(false)
-    process.exit_with_code(0)
-}
-
-if arguments[0] == "--version" or arguments[0] == "version" {
-    let version_number = "0.2.0"
-    if arguments.length() == 2 and arguments[1] == "--help" {
-        version_usage()
-        process.exit_with_code(0)
-    }
-    if arguments.length() > 2 {
-        io.write_standard_error_line("identity: unexpected argument")
-        process.exit_with_code(2)
-    }
-    if arguments.length() == 2 and arguments[1] != "--json" {
-        io.write_standard_error_line("identity: unexpected argument")
-        process.exit_with_code(2)
-    }
-    if arguments.length() == 2 {
-        let mutable fields: map<string, json_value> = {}
-        fields["program"] = json.from_string("identity")
-        fields["version"] = json.from_string(version_number)
-        match json.encode(json.object(fields)) {
-            ok(text) => {
-                io.write_standard_output_line(text)
-                process.exit_with_code(0)
-            }
-            error(failure) => {
-                io.write_standard_error_line("identity: {failure.message}")
-                process.exit_with_code(2)
-            }
+let mutable index = 0
+let mutable global_options: list<string> = []
+let mutable help_requested = false
+let mutable version_alias = false
+let mutable entry_terminator = false
+let mutable collecting = true
+while collecting and index < arguments.length() {
+    let word = arguments[index]
+    if word == "--apply" or word == "--dry-run" or word == "--json" {
+        global_options.append(word)
+        index = index + 1
+    } else if word == "--help" or word == "help" {
+        help_requested = true
+        index = index + 1
+        collecting = false
+    } else if word == "--version" {
+        version_alias = true
+        index = index + 1
+        collecting = false
+    } else if word == "--" {
+        entry_terminator = true
+        index = index + 1
+        collecting = false
+    } else if word.starts_with("-") and word != "-" {
+        entry_error(code = "unknown_option", field = "option", message = "unknown option {sanitized(word)}")
+        if not json_requested(process.arguments()) {
+            usage(true)
         }
+        process.exit_with_code(2)
+    } else {
+        collecting = false
     }
-    io.write_standard_output_line("identity {version_number}")
-    process.exit_with_code(0)
 }
 
-match command_path(bin = script_bin(), arguments = arguments) {
+let remaining = arguments.slice(index, arguments.length() - index) or exit(2, "identity: cannot read the arguments")
+let bin = script_bin()
+
+if help_requested {
+    show_help(bin = bin, tokens = remaining)
+}
+
+let mutable command_tokens = remaining
+if version_alias {
+    let mutable mapped: list<string> = ["version"]
+    for item in remaining {
+        mapped.append(item)
+    }
+    command_tokens = mapped
+}
+
+if command_tokens.length() == 0 {
+    entry_error(code = "missing_command", field = "command", message = "missing command")
+    if not json_requested(process.arguments()) {
+        usage(true)
+    }
+    process.exit_with_code(2)
+}
+
+match command_path(bin = bin, arguments = command_tokens) {
     ok(target) => {
-        if not filesystem.path_exists(target.path) {
-            let mutable label = arguments[0]
-            if arguments.length() >= 2 and command_name_valid(arguments[1]) {
-                label = "{arguments[0]} {arguments[1]}"
-            }
-            match label.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
-                ok(clean) => {
-                    io.write_standard_error_line("identity: unknown command: {clean}")
+        if filesystem.path_exists(target.path) {
+            match command_tokens.slice(target.consumed, command_tokens.length() - target.consumed) {
+                ok(rest) => {
+                    let mutable forwarded: list<string> = []
+                    for item in global_options {
+                        forwarded.append(item)
+                    }
+                    if entry_terminator {
+                        forwarded.append("--")
+                    }
+                    for item in rest {
+                        forwarded.append(item)
+                    }
+                    dispatch(target = target, remaining = forwarded)
                 }
                 error(_) => {
-                    io.write_standard_error_line("identity: unknown command")
+                    entry_error(code = "usage_error", field = "arguments", message = "cannot read the arguments")
+                    process.exit_with_code(2)
                 }
             }
-            usage(true)
-            process.exit_with_code(2)
-        }
-        match arguments.slice(target.consumed, arguments.length() - target.consumed) {
-            ok(rest) => {
-                let mutable request_arguments: list<string> = ["run", target.path.to_string()]
-                for item in rest {
-                    request_arguments.append(item)
+        } else {
+            let domain = command_tokens[0]
+            let verbs = domain_verbs(bin = bin, domain = domain)
+            if verbs.length() > 0 and command_tokens.length() == 1 {
+                entry_error(code = "missing_command", field = "command", message = "missing command for {sanitized(domain)}")
+                if not json_requested(process.arguments()) {
+                    domain_usage(domain = domain, verbs = verbs, to_error = true)
                 }
-                match executable_path() {
-                    ok(program) => {
-                        match process.run_inherit(process.request(program, request_arguments)) {
-                            ok(exit_code) => {
-                                process.exit_with_code(exit_code)
-                            }
-                            error(failure) => {
-                                io.write_standard_error_line("identity: {failure.message}")
-                                process.exit_with_code(2)
-                            }
-                        }
-                    }
-                    error(message) => {
-                        io.write_standard_error_line("identity: {message}")
-                        process.exit_with_code(2)
-                    }
-                }
-            }
-            error(_) => {
-                io.write_standard_error_line("identity: cannot read the arguments")
                 process.exit_with_code(2)
             }
+            if verbs.length() > 0 and command_tokens.length() == 2 and (command_tokens[1] == "--help" or command_tokens[1] == "help") {
+                domain_usage(domain = domain, verbs = verbs, to_error = false)
+                process.exit_with_code(0)
+            }
+            report_unknown(arguments = command_tokens)
         }
     }
     error(message) => {
-        io.write_standard_error_line("identity: {message}")
-        usage(true)
+        entry_error(code = "unknown_command", field = "command", message = message)
+        if not json_requested(process.arguments()) {
+            usage(true)
+        }
         process.exit_with_code(2)
     }
 }

@@ -1,0 +1,31 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../../modules/catalogue.scs" as catalogue
+import "../../modules/cli.scs" as command_line
+import "../../modules/user.scs" as user
+import "../../modules/inventory.scs" as inventory
+
+function declared_effects() -> list<run_request> {
+    return [process.request("usermod", []), process.request("getent", [])]
+}
+
+let definition = catalogue.user_lock_definition()
+let parsed = command_line.parse_or_exit(definition, process.arguments())
+let name = command_line.optional_text(parsed, "name").value_or("")
+if not user.existing_name_valid(name) {
+    command_line.refuse(code = "invalid_value", field = "name", message = "invalid user name")
+}
+let arguments = ["--lock", name]
+if command_line.apply_requested(parsed) {
+    command_line.ensure_trusted("usermod")
+    match inventory.missing_user_failure(name) {
+        some(failure) => {
+            command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
+        }
+        none => {}
+    }
+    command_line.run_program(program = "usermod", arguments = arguments, parsed = parsed)
+}
+command_line.print_plan("usermod", arguments, parsed)

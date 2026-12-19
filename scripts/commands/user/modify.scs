@@ -1,0 +1,65 @@
+#!/usr/bin/env -S scripts run --no-warnings
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import "../../modules/catalogue.scs" as catalogue
+import "../../modules/cli.scs" as command_line
+import "../../modules/user.scs" as user
+import "../../modules/inventory.scs" as inventory
+
+function declared_effects() -> list<run_request> {
+    return [process.request("usermod", []), process.request("getent", [])]
+}
+
+let definition = catalogue.user_modify_definition()
+let parsed = command_line.parse_or_exit(definition, process.arguments())
+let name = command_line.optional_text(parsed, "name").value_or("")
+if not user.existing_name_valid(name) {
+    command_line.refuse(code = "invalid_value", field = "name", message = "invalid user name")
+}
+let shell_option = command_line.optional_path(parsed, "shell")
+let mutable shell_text: option<string> = none
+match shell_option {
+    some(value) => {
+        if not user.shell_valid(value.to_string()) {
+            command_line.refuse(code = "invalid_value", field = "shell", message = "invalid shell path")
+        }
+        shell_text = some(value.to_string())
+    }
+    none => {}
+}
+let comment_option = command_line.optional_text(parsed, "comment")
+match comment_option {
+    some(value) => {
+        if not user.comment_valid(value) {
+            command_line.refuse(code = "invalid_value", field = "comment", message = "invalid comment")
+        }
+    }
+    none => {}
+}
+let home_option = command_line.optional_path(parsed, "home")
+let mutable home_text: option<string> = none
+match home_option {
+    some(value) => {
+        if not user.path_valid(value.to_string()) {
+            command_line.refuse(code = "invalid_value", field = "home", message = "invalid home path")
+        }
+        home_text = some(value.to_string())
+    }
+    none => {}
+}
+if not parsed.has("shell") and not parsed.has("comment") and not parsed.has("home") {
+    command_line.refuse(code = "missing_option", field = "options", message = "user modify needs at least one change option")
+}
+let modification_arguments = user.modification_arguments(name = name, shell = shell_text, comment = comment_option, home = home_text)
+if command_line.apply_requested(parsed) {
+    command_line.ensure_trusted("usermod")
+    match inventory.missing_user_failure(name) {
+        some(failure) => {
+            command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
+        }
+        none => {}
+    }
+    command_line.run_program(program = "usermod", arguments = modification_arguments, parsed = parsed)
+}
+command_line.print_plan("usermod", modification_arguments, parsed)

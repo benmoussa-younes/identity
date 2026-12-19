@@ -6,15 +6,22 @@ before anything changes.
 
 ## Why
 
-- Every command prints a plan by default and changes nothing until you add
+- Explicit plans for `user`, `group`, `permission` and `policy` operations;
+  every command prints an argument-list plan and changes nothing until
   `--apply`.
-- The plan is an argument list, never a shell string, so quoting and injection
-  cannot alter it.
-- `--json` prints the same plan as one object with `program` and `arguments`.
-- A name, a shell path and an option are validated before the command is
-  rendered; a bad input exits 2 and prints nothing to apply.
-- `identity describe` prints the command catalogue as one JSON document, and
-  `identity describe user create` narrows it to one command.
+- No shell string: commands run as argument lists, so quoting and injection
+  cannot alter them.
+- Validation before render: names, paths, options and policy actions are
+  checked and refused with exit 2 and a structured `--json` error.
+- Read-only NSS inventory for users and groups through `getent`, with the
+  password field omitted.
+- Machine output: `--json` plan and apply documents, `describe` catalogue, and
+  an optional advisory `IDENTITY_AUDIT_LOG`.
+- State-gated policy rollback: `policy apply --state` saves forward commands,
+  recorded inverses and irreversible markers; `policy rollback` refuses
+  incomplete, malformed or irreversible state.
+- Traceable tools: commands declare their system tools for the static effects
+  check and execute the resolved trusted path.
 
 ## Get started
 
@@ -34,12 +41,6 @@ The last line prints the `useradd` command and changes nothing; add `--apply`
 to run it, which needs root. The installer writes a launcher that embeds the
 path of this checkout, and the prefix must be on `PATH`.
 
-The repository carries a `debian/` directory; with `debhelper` installed:
-
-```sh
-dpkg-buildpackage -us -uc -b
-```
-
 ## Help
 
 - Security policy and private reports: [`SECURITY.md`](SECURITY.md)
@@ -57,5 +58,5 @@ dpkg-buildpackage -us -uc -b
 
 ## Maintainers
 
-- Younes BENMOUSSA; early development — the `user` and `group` commands are
-  shipped, the `permission` and `policy` commands are planned.
+- Younes BENMOUSSA; early development — the `user`, `group`, `permission` and
+  `policy` commands are shipped.

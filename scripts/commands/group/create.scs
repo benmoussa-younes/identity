@@ -4,18 +4,29 @@
 
 import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
+import "../../modules/inventory.scs" as inventory
 import "../../modules/group.scs" as group
+
+function declared_effects() -> list<run_request> {
+    return [process.request("groupadd", []), process.request("getent", [])]
+}
 
 let definition = catalogue.group_create_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let name = command_line.optional_text(parsed, "name") or exit(2, "identity: group create requires NAME")
+let name = command_line.optional_text(parsed, "name").value_or("")
 if not group.name_valid(name) {
-    command_line.refuse("invalid group name")
+    command_line.refuse(code = "invalid_value", field = "name", message = "invalid group name")
 }
 
 let creation_arguments = group.creation_arguments(name)
 if command_line.apply_requested(parsed) {
     command_line.ensure_trusted("groupadd")
-    command_line.run(process.request("groupadd", creation_arguments))
+    match inventory.existing_group_failure(name) {
+        some(failure) => {
+            command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
+        }
+        none => {}
+    }
+    command_line.run_program(program = "groupadd", arguments = creation_arguments, parsed = parsed)
 }
 command_line.print_plan("groupadd", creation_arguments, parsed)
