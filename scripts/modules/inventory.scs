@@ -24,19 +24,9 @@ public record UserDocument {
     user: UserEntry
 }
 
-public record UserListDocument {
-    schema_version: integer,
-    users: list<UserEntry>
-}
-
 public record GroupDocument {
     schema_version: integer,
     group: GroupEntry
-}
-
-public record GroupListDocument {
-    schema_version: integer,
-    groups: list<GroupEntry>
 }
 
 public record InventoryFailure {

@@ -1053,6 +1053,15 @@ function main() -> integer {
             failures = failures + check(false, "permission missing group run", failure.message)
         }
     }
+    let permission_broken_owner = run_identity(arguments = ["permission", "set", permission_target.to_string(), "--owner", "broken", "--apply", "--json"], fake = fake, log = fake / "permission-broken-owner.log", exit_code = "0")
+    match permission_broken_owner {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"tool_error\"") and completed.standard_error.contains("\"field\":\"user\"") and completed.standard_error.contains("cannot parse getent passwd output") and not filesystem.path_exists(fake / "permission-broken-owner.log"), "permission apply preserves an owner lookup tool error", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission broken owner run", failure.message)
+        }
+    }
     let permission_link = fake / "permission-link"
     filesystem.make_symbolic_link(target_path = permission_target, link_path = permission_link).ignore_error()
     let permission_symlink = run_identity(arguments = ["permission", "set", permission_link.to_string(), "--mode", "0644", "--apply", "--json"], fake = fake, log = fake / "permission-symlink.log", exit_code = "0")
@@ -1124,6 +1133,19 @@ function main() -> integer {
         }
         error(failure) => {
             failures = failures + check(false, "policy existing group run", failure.message)
+        }
+    }
+    let planned_group_policy = fake / "policy-planned-group.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"user create","name":"newuser","groups":["newgroup"]}]}""", planned_group_policy).ignore_error()
+    let planned_group_log = fake / "policy-planned-group.log"
+    let planned_group_outcome = run_identity(arguments = ["policy", "apply", planned_group_policy.to_string(), "--apply"], fake = fake, log = planned_group_log, exit_code = "0")
+    match planned_group_outcome {
+        ok(completed) => {
+            let logged = arguments_logged(planned_group_log)
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 2 and logged[0] == "newgroup" and logged[1] == "--create-home --shell /bin/bash --groups newgroup newuser", "policy apply accepts a group created earlier in the same policy", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy planned group run", failure.message)
         }
     }
     let order_group_policy = fake / "policy-order-group.json"

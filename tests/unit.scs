@@ -610,7 +610,7 @@ function main() -> integer {
     failures = failures + check(effects_programs("scripts/commands/user/show.scs").join(",") == "getent", "effects user show")
     failures = failures + check(effects_programs("scripts/commands/group/list.scs").join(",") == "getent", "effects group list")
     failures = failures + check(effects_programs("scripts/commands/group/show.scs").join(",") == "getent", "effects group show")
-    failures = failures + check(effects_programs("scripts/commands/permission/set.scs").join(",") == "chmod,chown", "effects permission set")
+    failures = failures + check(effects_programs("scripts/commands/permission/set.scs").join(",") == "chmod,chown,getent", "effects permission set")
     failures = failures + check(effects_programs("scripts/commands/policy/apply.scs").join(",") == "chmod,chown,getent,gpasswd,groupadd,groupdel,pgrep,useradd,userdel,usermod", "effects policy apply")
     failures = failures + check(effects_programs("scripts/commands/policy/rollback.scs").join(",") == "gpasswd,groupdel,userdel", "effects policy rollback")
     failures = failures + check(command_line.trusted_location("/usr/sbin/useradd"), "trusted location /usr/sbin")
