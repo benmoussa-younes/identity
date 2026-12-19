@@ -85,9 +85,10 @@ The system tools are
 .BR groupadd (8),
 .BR gpasswd (1),
 .BR groupdel (8),
-.BR chmod (1)
+.BR chmod (1),
+.BR chown (1)
 and
-.BR chown (1).
+.BR pgrep (1).
 .PP
 Global options
 .RB ( \-\-apply ,
@@ -159,6 +160,9 @@ the plan passes
 to delete the home directory and mail spool; applying it also needs
 .B \-\-confirm
 because the deletion is irreversible.
+Apply checks that the user exists and has no running processes before
+launching
+.BR userdel .
 .TP
 .B user list
 List NSS accounts through

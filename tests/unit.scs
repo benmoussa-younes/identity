@@ -496,7 +496,7 @@ function main() -> integer {
     failures = failures + check(check_symlinked_entry() == 0, "symlinked entry")
     failures = failures + check(check_escaping_command() == 0, "escaping command symlink")
     failures = failures + check(effects_programs("scripts/commands/user/create.scs").join(",") == "", "effects user create")
-    failures = failures + check(effects_programs("scripts/commands/user/delete.scs").join(",") == "getent", "effects user delete")
+    failures = failures + check(effects_programs("scripts/commands/user/delete.scs").join(",") == "getent,pgrep", "effects user delete")
     failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "", "effects group create")
     failures = failures + check(effects_programs("scripts/commands/group/add.scs").join(",") == "getent", "effects group add")
     failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "getent", "effects group delete")

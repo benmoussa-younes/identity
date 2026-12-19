@@ -336,6 +336,7 @@ function main() -> integer {
     failures = failures + install_fake(fake / "chmod", source)
     failures = failures + install_fake(fake / "chown", source)
     failures = failures + install_fixture(program = fake / "getent", source = root_path() / "tests" / "fixtures" / "getent.scs")
+    failures = failures + install_fixture(program = fake / "pgrep", source = root_path() / "tests" / "fixtures" / "pgrep.scs")
 
     failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply.log")
     failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = true, fake = fake, log = fake / "user-create-apply-json.log")
@@ -623,6 +624,21 @@ function main() -> integer {
         }
         error(failure) => {
             failures = failures + check(false, "group delete missing run", failure.message)
+        }
+    }
+    let busy_base = environment.get_variable("PATH").value_or("")
+    let mutable busy_overlay: map<string, string> = {}
+    busy_overlay["PATH"] = "{fake}:{busy_base}"
+    busy_overlay["IDENTITY_FAKE_LOG"] = (fake / "busy.log").to_string()
+    busy_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    busy_overlay["IDENTITY_FAKE_BUSY_USER"] = "alice"
+    let busy_delete = process.run(process.request("./scripts/bin/identity.scs", ["user", "delete", "alice", "--apply"]).with_working_directory(root_path()).with_environment(busy_overlay).with_timeout(120000))
+    match busy_delete {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("running processes: alice") and not filesystem.path_exists(fake / "busy.log"), "user delete refuses a user with running processes", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "busy delete run", failure.message)
         }
     }
     let permission_log = fake / "permission-apply.log"

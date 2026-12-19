@@ -26,6 +26,20 @@ if command_line.apply_requested(parsed) {
             command_line.refuse(message)
         }
     }
+    command_line.ensure_trusted("pgrep")
+    match process.run(process.request("pgrep", ["-u", name])) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                command_line.refuse("user has running processes: {name}")
+            }
+            if completed.exit_code != 1 {
+                command_line.refuse("cannot check running processes for user: {name}")
+            }
+        }
+        error(_) => {
+            command_line.refuse("cannot run pgrep")
+        }
+    }
     command_line.run_program(program = "userdel", arguments = deletion_arguments, parsed = parsed)
 }
 command_line.print_plan("userdel", deletion_arguments, parsed)
