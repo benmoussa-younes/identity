@@ -9,12 +9,12 @@ import "../../modules/group.scs" as group
 
 let definition = catalogue.group_add_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let user_name = command_line.optional_text(parsed, "user") or exit(2, "identity: group add requires USER GROUP")
-let group_name = command_line.optional_text(parsed, "group") or exit(2, "identity: group add requires USER GROUP")
-if not user.name_valid(user_name) {
+let user_name = command_line.optional_text(parsed, "user").value_or("")
+let group_name = command_line.optional_text(parsed, "group").value_or("")
+if not user.existing_name_valid(user_name) {
     command_line.refuse("invalid user name")
 }
-if not group.name_valid(group_name) {
+if not group.existing_name_valid(group_name) {
     command_line.refuse("invalid group name")
 }
 

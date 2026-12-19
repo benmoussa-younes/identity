@@ -758,6 +758,50 @@ function main() -> integer {
     failures = failures + check(exit_code_of(planned_permission_help) == 0 and output_of(planned_permission_help).contains("permission set PATH [--mode MODE]"), "planned permission help")
     let planned_policy_help = run_identity(["policy", "apply", "--help"])
     failures = failures + check(exit_code_of(planned_policy_help) == 0 and output_of(planned_policy_help).contains("policy apply FILE"), "planned policy help")
+
+    let empty_group_cases: list<list<string>> = [
+        ["user", "create", "alice", "--groups", ""],
+        ["user", "create", "alice", "--groups", "developers,"],
+        ["user", "create", "alice", "--groups", ",developers"],
+        ["user", "create", "alice", "--groups", "developers,,admins"]
+    ]
+    for arguments in empty_group_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("invalid group name"), "empty group segment refused [{arguments.join(" ")}]")
+    }
+    let group_members_existing = run_identity(["user", "create", "alice", "--groups", "My.Group,developers"])
+    failures = failures + check(exit_code_of(group_members_existing) == 0 and output_of(group_members_existing).trim_whitespace() == "useradd --create-home --shell /bin/bash --groups My.Group,developers alice", "user create accepts existing-style group names")
+    let member_dotted = run_identity(["group", "add", "alice.smith", "My.Group"])
+    failures = failures + check(exit_code_of(member_dotted) == 0 and output_of(member_dotted).trim_whitespace() == "gpasswd -a alice.smith My.Group", "group add accepts existing-style names")
+    let delete_dotted = run_identity(["user", "delete", "alice.smith"])
+    failures = failures + check(exit_code_of(delete_dotted) == 0 and output_of(delete_dotted).trim_whitespace() == "userdel alice.smith", "user delete accepts dotted name")
+    let delete_upper = run_identity(["user", "delete", "Alice"])
+    failures = failures + check(exit_code_of(delete_upper) == 0 and output_of(delete_upper).trim_whitespace() == "userdel Alice", "user delete accepts uppercase name")
+    let delete_dollar = run_identity(["user", "delete", "alice$"])
+    failures = failures + check(exit_code_of(delete_dollar) == 0 and output_of(delete_dollar).trim_whitespace() == "userdel alice$", "user delete accepts trailing dollar")
+    let group_delete_upper = run_identity(["group", "delete", "My.Group"])
+    failures = failures + check(exit_code_of(group_delete_upper) == 0 and output_of(group_delete_upper).trim_whitespace() == "groupdel My.Group", "group delete accepts dotted uppercase name")
+    let create_upper = run_identity(["group", "create", "Alice"])
+    failures = failures + check(exit_code_of(create_upper) == 2 and error_of(create_upper).contains("invalid group name"), "group create stays strict")
+    let delete_leading_digit = run_identity(["user", "delete", "1alice"])
+    failures = failures + check(exit_code_of(delete_leading_digit) == 2 and error_of(delete_leading_digit).contains("invalid user name"), "existing name refuses leading digit")
+    let delete_leading_hyphen = run_identity(["user", "delete", "--", "-alice"])
+    failures = failures + check(exit_code_of(delete_leading_hyphen) == 2 and error_of(delete_leading_hyphen).contains("invalid user name"), "existing name refuses leading hyphen")
+    let delete_bang = run_identity(["user", "delete", "alice!"])
+    failures = failures + check(exit_code_of(delete_bang) == 2 and error_of(delete_bang).contains("invalid user name"), "existing name refuses bang")
+
+    let bad_shell_cases: list<list<string>> = [
+        ["user", "create", "alice", "--shell", "/bin/../bin/bash"],
+        ["user", "create", "alice", "--shell", "/bin/"],
+        ["user", "create", "alice", "--shell", "/bin//bash"],
+        ["user", "create", "alice", "--shell", "/bin/./bash"]
+    ]
+    for arguments in bad_shell_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("invalid shell path"), "unnormalized shell refused [{arguments.join(" ")}]")
+    }
+    let normalized_shell = run_identity(["user", "create", "alice", "--shell", "/usr/bin/zsh"])
+    failures = failures + check(exit_code_of(normalized_shell) == 0 and output_of(normalized_shell).trim_whitespace() == "useradd --create-home --shell /usr/bin/zsh alice", "normalized shell accepted")
     if failures == 0 {
         io.write_standard_output_line("PASS tests")
         return 0

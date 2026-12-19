@@ -8,6 +8,22 @@ public function name_valid(name: string) -> boolean {
     return user.name_valid(name)
 }
 
+public function existing_name_valid(name: string) -> boolean {
+    return user.existing_name_valid(name)
+}
+
+public function member_list_valid(text: string) -> boolean {
+    if text == "" {
+        return false
+    }
+    for member in text.split(",") {
+        if not existing_name_valid(member) {
+            return false
+        }
+    }
+    return true
+}
+
 public function creation_arguments(name: string) -> list<string> {
     let mutable arguments: list<string> = []
     arguments.append(name)

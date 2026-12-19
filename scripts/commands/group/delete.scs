@@ -8,8 +8,8 @@ import "../../modules/group.scs" as group
 
 let definition = catalogue.group_delete_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let name = command_line.optional_text(parsed, "name") or exit(2, "identity: group delete requires NAME")
-if not group.name_valid(name) {
+let name = command_line.optional_text(parsed, "name").value_or("")
+if not group.existing_name_valid(name) {
     command_line.refuse("invalid group name")
 }
 

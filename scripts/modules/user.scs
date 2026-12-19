@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 public function name_valid(name: string) -> boolean {
-    if name.length() > 32 {
+    if name.length() == 0 or name.length() > 32 {
         return false
     }
     match name.matches("^[a-z_][a-z0-9_-]*\\z") {
@@ -16,10 +16,39 @@ public function name_valid(name: string) -> boolean {
     }
 }
 
-public function shell_valid(shell: string) -> boolean {
-    match shell.matches("^/[A-Za-z0-9._+/-]+\\z") {
+public function existing_name_valid(name: string) -> boolean {
+    if name.length() == 0 or name.length() > 33 {
+        return false
+    }
+    let mutable candidate = name
+    if candidate.ends_with("$") {
+        candidate = candidate.strip_suffix("$")
+    }
+    if candidate.length() == 0 or candidate.length() > 32 {
+        return false
+    }
+    match candidate.matches("^[A-Za-z_][A-Za-z0-9._-]*\\z") {
         ok(valid) => {
             return valid
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function shell_valid(shell: string) -> boolean {
+    match shell.matches("^/[A-Za-z0-9._+/-]+\\z") {
+        ok(syntactic) => {
+            if not syntactic or shell.ends_with("/") or shell.contains("//") {
+                return false
+            }
+            for part in shell.split("/") {
+                if part == "." or part == ".." {
+                    return false
+                }
+            }
+            return true
         }
         error(_) => {
             return false

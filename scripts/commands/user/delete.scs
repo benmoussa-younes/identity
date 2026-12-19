@@ -8,8 +8,8 @@ import "../../modules/user.scs" as user
 
 let definition = catalogue.user_delete_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
-let name = command_line.optional_text(parsed, "name") or exit(2, "identity: user delete requires NAME")
-if not user.name_valid(name) {
+let name = command_line.optional_text(parsed, "name").value_or("")
+if not user.existing_name_valid(name) {
     command_line.refuse("invalid user name")
 }
 
