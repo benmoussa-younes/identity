@@ -760,6 +760,103 @@ function main() -> integer {
             failures = failures + check(false, "policy busy user run", failure.message)
         }
     }
+    let policy_precheck_bodies: list<string> = [
+        r"""{"schema_version":1,"actions":[{"kind":"user lock","name":"ghost"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"user unlock","name":"ghost"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"user delete","name":"ghost"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"group add","user":"ghost","group":"developers"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"group add","user":"alice","group":"ghost"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"group remove","user":"ghost","group":"developers"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"group remove","user":"alice","group":"ghost"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"group delete","name":"ghost"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"user create","name":"alice"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"user modify","name":"ghost","shell":"/bin/zsh"}]}""",
+        r"""{"schema_version":1,"actions":[{"kind":"user delete","name":"alice","purge_home":true}]}"""
+    ]
+    let policy_precheck_codes: list<string> = [
+        "not_found",
+        "not_found",
+        "not_found",
+        "not_found",
+        "not_found",
+        "not_found",
+        "not_found",
+        "not_found",
+        "already_exists",
+        "already_exists",
+        "not_found",
+        "confirmation_required"
+    ]
+    let policy_precheck_fields: list<string> = [
+        "user",
+        "user",
+        "user",
+        "user",
+        "group",
+        "user",
+        "group",
+        "group",
+        "name",
+        "name",
+        "user",
+        "confirm"
+    ]
+    let policy_precheck_messages: list<string> = [
+        "user not found: ghost",
+        "user not found: ghost",
+        "user not found: ghost",
+        "user not found: ghost",
+        "group not found: ghost",
+        "user not found: ghost",
+        "group not found: ghost",
+        "group not found: ghost",
+        "group already exists: developers",
+        "user already exists: alice",
+        "user not found: ghost",
+        "policy action 0: user delete --purge-home needs confirm"
+    ]
+    let mutable policy_precheck_index = 0
+    while policy_precheck_index < policy_precheck_bodies.length() {
+        let policy_precheck_file = fake / "policy-precheck-{policy_precheck_index}.json"
+        filesystem.write_file_overwrite(policy_precheck_bodies[policy_precheck_index], policy_precheck_file).ignore_error()
+        let policy_precheck_log = fake / "policy-precheck-{policy_precheck_index}.log"
+        let outcome = run_identity(arguments = ["policy", "apply", policy_precheck_file.to_string(), "--apply", "--json"], fake = fake, log = policy_precheck_log, exit_code = "0")
+        match outcome {
+            ok(completed) => {
+                let fields = decode_map(completed.standard_error)
+                let error_fields = json_field_map(fields, "error")
+                let detail = "{completed.exit_code} {completed.standard_error.trim_whitespace()}"
+                failures = failures + check(completed.exit_code == 2 and completed.standard_output == "" and not filesystem.path_exists(policy_precheck_log), "policy precheck refusal [{policy_precheck_index}]", detail)
+                failures = failures + check(json_field_text(error_fields, "code") == policy_precheck_codes[policy_precheck_index], "policy precheck code [{policy_precheck_index}]", detail)
+                failures = failures + check(json_field_text(error_fields, "field") == policy_precheck_fields[policy_precheck_index], "policy precheck field [{policy_precheck_index}]", detail)
+                failures = failures + check(json_field_text(error_fields, "message") == policy_precheck_messages[policy_precheck_index], "policy precheck message [{policy_precheck_index}]", detail)
+            }
+            error(failure) => {
+                failures = failures + check(false, "policy precheck run [{policy_precheck_index}]", failure.message)
+            }
+        }
+        policy_precheck_index = policy_precheck_index + 1
+    }
+    let policy_pgrep_log = fake / "policy-pgrep-error.log"
+    let mutable policy_pgrep_overlay: map<string, string> = {}
+    policy_pgrep_overlay["PATH"] = "{fake}:{busy_base}"
+    policy_pgrep_overlay["IDENTITY_FAKE_LOG"] = policy_pgrep_log.to_string()
+    policy_pgrep_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    policy_pgrep_overlay["IDENTITY_FAKE_PGREP_EXIT"] = "2"
+    let policy_pgrep_error = process.run(process.request("./scripts/bin/identity.scs", ["policy", "apply", busy_policy_user.to_string(), "--apply", "--json"]).with_working_directory(root_path()).with_environment(policy_pgrep_overlay).with_timeout(120000))
+    match policy_pgrep_error {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_error)
+            let error_fields = json_field_map(fields, "error")
+            let detail = "{completed.exit_code} {completed.standard_error.trim_whitespace()}"
+            failures = failures + check(completed.exit_code == 2 and completed.standard_output == "" and not filesystem.path_exists(policy_pgrep_log), "policy precheck refuses a pgrep error", detail)
+            failures = failures + check(json_field_text(error_fields, "code") == "tool_error" and json_field_text(error_fields, "field") == "user" and json_field_text(error_fields, "message") == "cannot check running processes for user: alice", "policy pgrep error fields", detail)
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy pgrep error run", failure.message)
+        }
+    }
     let state_policy = fake / "policy-state.json"
     filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"group add","user":"alice","group":"developers"}]}""", state_policy).ignore_error()
     let state_file = fake / "policy-state-out.json"
@@ -863,6 +960,18 @@ function main() -> integer {
         }
         error(failure) => {
             failures = failures + check(false, "irreversible rollback run", failure.message)
+        }
+    }
+    let unknown_inverse_state = fake / "state-unknown-inverse.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"useradd","forward_arguments":["alice"],"inverse_program":"id","inverse_arguments":[],"irreversible":false}]}""", unknown_inverse_state).ignore_error()
+    let unknown_inverse_log = fake / "state-unknown-inverse.log"
+    let unknown_inverse = run_identity(arguments = ["policy", "rollback", unknown_inverse_state.to_string(), "--apply", "--json"], fake = fake, log = unknown_inverse_log, exit_code = "0")
+    match unknown_inverse {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"invalid_state\"") and completed.standard_error.contains("\"field\":\"inverse_program\"") and not filesystem.path_exists(unknown_inverse_log), "rollback refuses an unknown inverse program", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "unknown inverse rollback run", failure.message)
         }
     }
     let permission_log = fake / "permission-apply.log"

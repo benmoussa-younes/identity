@@ -558,6 +558,15 @@ function check_policy_cases() -> integer {
             filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"userdel","forward_arguments":["alice"],"inverse_program":"","inverse_arguments":[],"irreversible":true}]}""", irreversible_state_file).ignore_error()
             let irreversible_state = run_identity(["policy", "rollback", irreversible_state_file.to_string(), "--json"])
             failures = failures + check_error_document("rollback refuses an irreversible state", irreversible_state, "irreversible_state", "irreversible", "state step 0 is irreversible: userdel")
+            let dirty_state_file = directory / "dirty-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"\u001b[31mX","forward_arguments":[],"inverse_program":"","inverse_arguments":[],"irreversible":true}]}""", dirty_state_file).ignore_error()
+            let dirty_state = run_identity(["policy", "rollback", dirty_state_file.to_string(), "--json"])
+            failures = failures + check_error_document("rollback sanitizes an irreversible name", dirty_state, "irreversible_state", "irreversible", "state step 0 is irreversible: ?[31mX")
+            failures = failures + check(not error_of(dirty_state).contains(control_character()), "rollback error does not echo control")
+            let unknown_inverse_file = directory / "unknown-inverse-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"useradd","forward_arguments":["alice"],"inverse_program":"id","inverse_arguments":[],"irreversible":false}]}""", unknown_inverse_file).ignore_error()
+            let unknown_inverse = run_identity(["policy", "rollback", unknown_inverse_file.to_string(), "--apply", "--json"])
+            failures = failures + check_error_document("rollback refuses an unknown inverse program", unknown_inverse, "invalid_state", "inverse_program", "state step 0: unknown inverse program")
             let malformed_state_file = directory / "malformed-state.json"
             filesystem.write_file_overwrite("\{", malformed_state_file).ignore_error()
             let malformed_state = run_identity(["policy", "rollback", malformed_state_file.to_string(), "--json"])

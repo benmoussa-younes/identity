@@ -90,7 +90,8 @@ The system tools are
 .BR gpasswd (1),
 .BR groupdel (8),
 .BR chmod (1),
-.BR chown (1)
+.BR chown (1),
+.BR getent (1)
 and
 .BR pgrep (1).
 .PP
@@ -351,8 +352,9 @@ reverse order; with
 .B \-\-apply
 run them after preflighting every tool.
 Rollback refuses a missing or unreadable file, a malformed or wrong-schema
-document, an incomplete document, a step with no recorded inverse and any
-step marked irreversible, before running a command.
+document, an incomplete document, a step with no recorded inverse, an inverse
+outside the declared rollback tools (userdel, groupdel, gpasswd) and any step
+marked irreversible, before running a command.
 JSON carries a
 .I commands
 document for the plan or the per-command results.
@@ -493,4 +495,6 @@ in the source for the trusted-path rule.
 .BR groupadd (8),
 .BR gpasswd (1),
 .BR groupdel (8),
+.BR getent (1),
+.BR pgrep (1),
 .BR scripts (1)

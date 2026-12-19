@@ -18,7 +18,7 @@ reproduction without a real credential, and the impact you believe it has.
 
 ## Supported versions
 
-The current `0.1.x` line is supported. A fix ships on `main` after the gate; an
+The current `0.2.x` line is supported. A fix ships on `main` after the gate; an
 older line is not maintained.
 
 ## Trusted PATH
@@ -47,10 +47,11 @@ state document: `schema_version: 1`, `complete`, and `steps` with forward and
 inverse commands plus an `irreversible` marker. It is written incomplete after
 every precheck passes and before the first command runs, then marked complete
 only after every command succeeds; a partial failure leaves it incomplete.
-`policy rollback STATE_FILE` renders or applies only the recorded inverses in
-reverse order and refuses a missing, malformed, incomplete or wrong-schema
-document, a step with no recorded inverse, and any irreversible step before
-running a command. The state file is caller-controlled and has no tamper
+`policy rollback STATE_FILE` renders or applies only recorded inverses from the
+declared rollback tools (`userdel`, `groupdel`, `gpasswd`) in reverse order and
+refuses a missing, malformed, incomplete or wrong-schema document, a step with
+no recorded inverse, an inverse outside those tools, and any irreversible step
+before running a command. The state file is caller-controlled and has no tamper
 protection; treat it as a record of an apply, not an authorization.
 
 Validation refusals carry an explicit code and field in `--json` error

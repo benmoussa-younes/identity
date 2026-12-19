@@ -332,6 +332,17 @@ public function print_commands(plans: list<CommandPlan>, parsed: cli_arguments) 
     }
 }
 
+function state_clean(text: string) -> string {
+    match text.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
+        ok(clean) => {
+            return clean
+        }
+        error(_) => {
+            return "?"
+        }
+    }
+}
+
 function state_required_text(fields: map<string, json_value>, name: string, label: string) -> result<string, StateError> {
     if not fields.contains_key(name) {
         return error(StateError(code = "missing_field", field = name, message = "{label}: missing field {name}"))
@@ -588,10 +599,13 @@ public function rollback_plans_from_text(text: string) -> result<list<CommandPla
                                     }
                                 }
                                 if irreversible {
-                                    return error(StateError(code = "irreversible_state", field = "irreversible", message = "{label} is irreversible: {forward_program}"))
+                                    return error(StateError(code = "irreversible_state", field = "irreversible", message = "{label} is irreversible: {state_clean(forward_program)}"))
                                 }
                                 if inverse_program == "" {
                                     return error(StateError(code = "incomplete_state", field = "inverse_program", message = "{label}: missing inverse command"))
+                                }
+                                if inverse_program != "userdel" and inverse_program != "groupdel" and inverse_program != "gpasswd" {
+                                    return error(StateError(code = "invalid_state", field = "inverse_program", message = "{label}: unknown inverse program"))
                                 }
                                 plans.append(CommandPlan(program = inverse_program, arguments = inverse_arguments))
                             }
