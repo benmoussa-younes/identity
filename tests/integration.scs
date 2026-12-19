@@ -729,6 +729,23 @@ function main() -> integer {
             failures = failures + check(false, "policy partial launch run", failure.message)
         }
     }
+    let audit_log = fake / "audit.log"
+    let audit_base_path = environment.get_variable("PATH").value_or("")
+    let mutable audit_overlay: map<string, string> = {}
+    audit_overlay["PATH"] = "{fake}:{audit_base_path}"
+    audit_overlay["IDENTITY_FAKE_LOG"] = (fake / "audit-fake.log").to_string()
+    audit_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    audit_overlay["IDENTITY_AUDIT_LOG"] = audit_log.to_string()
+    let audit_run = process.run(process.request("./scripts/bin/identity.scs", ["user", "create", "alice", "--apply"]).with_working_directory(root_path()).with_environment(audit_overlay).with_timeout(120000))
+    match audit_run {
+        ok(completed) => {
+            let audit_text = filesystem.read_file(audit_log).value_or("")
+            failures = failures + check(completed.exit_code == 0 and audit_text.contains("\"program\":\"useradd\"") and audit_text.contains("\"exit_code\":0") and audit_text.contains("\"applied\":true"), "audit log records applied command", audit_text)
+        }
+        error(failure) => {
+            failures = failures + check(false, "audit log run", failure.message)
+        }
+    }
     let stream_human_log = fake / "stream-human.log"
     let stream_human = run_identity_with_streams(arguments = ["user", "create", "alice", "--apply"], fake = fake, log = stream_human_log, exit_code = "0", fake_stdout = "tool out", fake_stderr = "tool err")
     match stream_human {

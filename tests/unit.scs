@@ -984,7 +984,7 @@ function main() -> integer {
     let delete_upper = run_identity(["user", "delete", "Alice"])
     failures = failures + check(exit_code_of(delete_upper) == 0 and output_of(delete_upper).trim_whitespace() == "userdel Alice", "user delete accepts uppercase name")
     let delete_dollar = run_identity(["user", "delete", "alice$"])
-    failures = failures + check(exit_code_of(delete_dollar) == 0 and output_of(delete_dollar).trim_whitespace() == "userdel alice$", "user delete accepts trailing dollar")
+    failures = failures + check(exit_code_of(delete_dollar) == 0 and output_of(delete_dollar).trim_whitespace() == "userdel \"alice$\"", "user delete accepts trailing dollar")
     let group_delete_upper = run_identity(["group", "delete", "My.Group"])
     failures = failures + check(exit_code_of(group_delete_upper) == 0 and output_of(group_delete_upper).trim_whitespace() == "groupdel My.Group", "group delete accepts dotted uppercase name")
     let create_upper = run_identity(["group", "create", "Alice"])
@@ -1072,6 +1072,8 @@ function main() -> integer {
             failures = failures + check(false, "describe schema decode")
         }
     }
+    let modify_quoted = run_identity(["user", "modify", "alice", "--comment", "Alice Smith"])
+    failures = failures + check(exit_code_of(modify_quoted) == 0 and output_of(modify_quoted).trim_whitespace() == "usermod --comment \"Alice Smith\" alice", "human plan quotes an argument with a space")
     let modify_all = run_identity(["user", "modify", "alice", "--shell", "/bin/zsh", "--comment", "Engineer", "--home", "/accounts/alice"])
     failures = failures + check(exit_code_of(modify_all) == 0 and output_of(modify_all).trim_whitespace() == "usermod --shell /bin/zsh --comment Engineer --home /accounts/alice alice", "user modify renders options in order")
     let modify_shell = run_identity(["user", "modify", "alice", "--shell", "/bin/zsh"])

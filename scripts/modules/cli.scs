@@ -53,6 +53,39 @@ public function options(extra: list<cli_option>) -> list<cli_option> {
     return result
 }
 
+function display_argument(text: string) -> string {
+    match text.matches("^[A-Za-z0-9._+/:@=,-]+\\z") {
+        ok(plain) => {
+            if plain {
+                return text
+            }
+        }
+        error(_) => {}
+    }
+    return json.encode(text).value_or("\"?\"")
+}
+
+function display_arguments(arguments: list<string>) -> string {
+    let mutable parts: list<string> = []
+    for argument in arguments {
+        parts.append(display_argument(argument))
+    }
+    return parts.join(" ")
+}
+
+function audit_command(program: string, arguments: list<string>, exit_code: integer) -> unit {
+    let path_text = environment.get_variable("IDENTITY_AUDIT_LOG").value_or("")
+    if path_text != "" {
+        let result = CommandResult(program = program, arguments = arguments, exit_code = exit_code, applied = true)
+        match json.encode(result) {
+            ok(line) => {
+                filesystem.append_file(line + "\n", path_text.to_path()).ignore_error()
+            }
+            error(_) => {}
+        }
+    }
+}
+
 function json_requested(arguments: list<string>) -> boolean {
     for item in arguments {
         if item == "--" {
@@ -230,6 +263,7 @@ public function run(request: run_request, program: string, arguments: list<strin
                     if completed.standard_error != "" {
                         io.write_standard_error(completed.standard_error)
                     }
+                    audit_command(program = program, arguments = arguments, exit_code = completed.exit_code)
                     let result = AppliedResult(program = program, arguments = arguments, exit_code = completed.exit_code, applied = true)
                     match json.encode(result) {
                         ok(text) => {
@@ -251,6 +285,7 @@ public function run(request: run_request, program: string, arguments: list<strin
         Output.human => {
             match process.run_inherit(request) {
                 ok(exit_code) => {
+                    audit_command(program = program, arguments = arguments, exit_code = exit_code)
                     process.exit_with_code(exit_code)
                 }
                 error(failure) => {
@@ -321,7 +356,7 @@ public function print_commands(plans: list<CommandPlan>, parsed: cli_arguments) 
         }
         Output.human => {
             for plan in plans {
-                io.write_standard_output_line("{plan.program} {plan.arguments.join(" ")}")
+                io.write_standard_output_line("{plan.program} {display_arguments(plan.arguments)}")
             }
             process.exit_with_code(0)
         }
@@ -337,6 +372,7 @@ public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) ->
             for plan in plans {
                 match process.run_inherit(process.request(plan.program, plan.arguments)) {
                     ok(exit_code) => {
+                        audit_command(program = plan.program, arguments = plan.arguments, exit_code = exit_code)
                         if exit_code != 0 {
                             process.exit_with_code(exit_code)
                         }
@@ -362,6 +398,7 @@ public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) ->
                             if completed.standard_error != "" {
                                 io.write_standard_error(completed.standard_error)
                             }
+                            audit_command(program = plan.program, arguments = plan.arguments, exit_code = completed.exit_code)
                             results.append(CommandResult(program = plan.program, arguments = plan.arguments, exit_code = completed.exit_code, applied = true))
                             last_code = completed.exit_code
                         }
@@ -412,7 +449,7 @@ public function print_plan(program: string, arguments: list<string>, parsed: cli
             }
         }
         Output.human => {
-            io.write_standard_output_line("{plan.program} {plan.arguments.join(" ")}")
+            io.write_standard_output_line("{plan.program} {display_arguments(plan.arguments)}")
             process.exit_with_code(0)
         }
     }
