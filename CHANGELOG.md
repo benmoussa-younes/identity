@@ -13,8 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `identity group list` and `identity group show`, with the password field
   omitted and sorted output.
 - Lifecycle commands: `identity user modify`, `identity user lock`,
-  `identity user unlock`, `identity user delete`,
-  `identity user delete --purge-home` and `identity group remove`.
+  `identity user unlock`, `identity user delete --purge-home` and
+  `identity group remove`.
 - `identity permission set PATH` renders `chown`/`chmod` plans with `--mode`,
   `--owner` and `--group`.
 - `identity policy plan FILE` and `identity policy apply FILE` validate JSON
@@ -30,8 +30,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists its verbs; `identity version` is a command file.
 - `identity --apply --json` prints one applied result object and forwards tool
   output to standard error.
-- `identity describe [DOMAIN] [VERB]` prints the command catalogue as one JSON
-  document.
 
 ### Changed
 
