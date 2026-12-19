@@ -297,7 +297,7 @@ public function run(request: run_request, program: string, arguments: list<strin
     }
 }
 
-public function ensure_trusted(name: string) -> unit {
+public function resolve_program(name: string) -> string {
     match process.find_program_path(name) {
         ok(found) => {
             let resolved = found.to_string()
@@ -311,11 +311,22 @@ public function ensure_trusted(name: string) -> unit {
                     }
                 }
             }
+            return resolved
         }
         error(_) => {
             refuse("{name} is not on PATH")
+            return ""
         }
     }
+}
+
+public function ensure_trusted(name: string) -> unit {
+    let _ = resolve_program(name)
+}
+
+public function run_program(program: string, arguments: list<string>, parsed: cli_arguments) -> unit {
+    let resolved = resolve_program(program)
+    run(process.request(resolved, arguments), program, arguments, parsed)
 }
 
 public function trusted_location(program_path: string) -> boolean {
@@ -365,12 +376,13 @@ public function print_commands(plans: list<CommandPlan>, parsed: cli_arguments) 
 
 public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) -> unit {
     for plan in plans {
-        ensure_trusted(plan.program)
+        let _ = resolve_program(plan.program)
     }
     match output_of(parsed) {
         Output.human => {
             for plan in plans {
-                match process.run_inherit(process.request(plan.program, plan.arguments)) {
+                let resolved = resolve_program(plan.program)
+                match process.run_inherit(process.request(resolved, plan.arguments)) {
                     ok(exit_code) => {
                         audit_command(program = plan.program, arguments = plan.arguments, exit_code = exit_code)
                         if exit_code != 0 {
@@ -390,7 +402,8 @@ public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) ->
             let mutable last_code = 0
             for plan in plans {
                 if last_code == 0 {
-                    match process.run(process.request(plan.program, plan.arguments)) {
+                    let resolved = resolve_program(plan.program)
+                    match process.run(process.request(resolved, plan.arguments)) {
                         ok(completed) => {
                             if completed.standard_output != "" {
                                 io.write_standard_error(completed.standard_output)

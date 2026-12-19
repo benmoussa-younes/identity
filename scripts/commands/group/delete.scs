@@ -15,7 +15,6 @@ if not group.existing_name_valid(name) {
 
 let deletion_arguments = group.deletion_arguments(name)
 if command_line.apply_requested(parsed) {
-    command_line.ensure_trusted("groupdel")
-    command_line.run(process.request("groupdel", deletion_arguments), "groupdel", deletion_arguments, parsed)
+    command_line.run_program(program = "groupdel", arguments = deletion_arguments, parsed = parsed)
 }
 command_line.print_plan("groupdel", deletion_arguments, parsed)

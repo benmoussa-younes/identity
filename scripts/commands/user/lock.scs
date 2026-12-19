@@ -14,7 +14,6 @@ if not user.existing_name_valid(name) {
 }
 let arguments = ["--lock", name]
 if command_line.apply_requested(parsed) {
-    command_line.ensure_trusted("usermod")
-    command_line.run(process.request("usermod", arguments), "usermod", arguments, parsed)
+    command_line.run_program(program = "usermod", arguments = arguments, parsed = parsed)
 }
 command_line.print_plan("usermod", arguments, parsed)

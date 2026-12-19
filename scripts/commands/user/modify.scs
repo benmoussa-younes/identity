@@ -48,7 +48,6 @@ if not parsed.has("shell") and not parsed.has("comment") and not parsed.has("hom
 }
 let modification_arguments = user.modification_arguments(name = name, shell = shell_text, comment = comment_option, home = home_text)
 if command_line.apply_requested(parsed) {
-    command_line.ensure_trusted("usermod")
-    command_line.run(process.request("usermod", modification_arguments), "usermod", modification_arguments, parsed)
+    command_line.run_program(program = "usermod", arguments = modification_arguments, parsed = parsed)
 }
 command_line.print_plan("usermod", modification_arguments, parsed)

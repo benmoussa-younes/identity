@@ -21,12 +21,12 @@ if not permission.path_valid(file_text) {
     command_line.refuse("invalid path")
 }
 let mutable contents = ""
-match filesystem.read_file(file_text.to_path()) {
+match filesystem.read_file_bounded(file_text.to_path(), 1048576) {
     ok(text) => {
         contents = text
     }
     error(_) => {
-        command_line.refuse("cannot read policy file")
+        command_line.refuse("cannot read policy file or file is too large")
     }
 }
 let mutable rows: list<list<string>> = []

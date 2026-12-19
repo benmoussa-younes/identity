@@ -19,7 +19,6 @@ if not group.existing_name_valid(group_name) {
 }
 let removal_arguments = group.removal_arguments(user_name = user_name, group_name = group_name)
 if command_line.apply_requested(parsed) {
-    command_line.ensure_trusted("gpasswd")
-    command_line.run(process.request("gpasswd", removal_arguments), "gpasswd", removal_arguments, parsed)
+    command_line.run_program(program = "gpasswd", arguments = removal_arguments, parsed = parsed)
 }
 command_line.print_plan("gpasswd", removal_arguments, parsed)

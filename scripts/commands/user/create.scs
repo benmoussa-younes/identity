@@ -32,7 +32,6 @@ match command_line.optional_text(parsed, "groups") {
 
 let creation_arguments = user.creation_arguments(name = name, shell = shell, groups = groups)
 if command_line.apply_requested(parsed) {
-    command_line.ensure_trusted("useradd")
-    command_line.run(process.request("useradd", creation_arguments), "useradd", creation_arguments, parsed)
+    command_line.run_program(program = "useradd", arguments = creation_arguments, parsed = parsed)
 }
 command_line.print_plan("useradd", creation_arguments, parsed)
