@@ -63,7 +63,85 @@ function arguments_logged(log_path: path) -> list<string> {
     return trimmed.split("\n")
 }
 
-function check_apply(name: string, arguments: list<string>, expected: string, fake: path, log: path) -> integer {
+function json_field_text(fields: map<string, json_value>, name: string) -> string {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_string().value_or("")
+        }
+        error(_) => {
+            return ""
+        }
+    }
+}
+
+function json_field_texts(fields: map<string, json_value>, name: string) -> list<string> {
+    let mutable texts: list<string> = []
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_list() {
+                ok(values) => {
+                    for item in values {
+                        texts.append(item.as_string().value_or(""))
+                    }
+                }
+                error(_) => {
+                    return []
+                }
+            }
+        }
+        error(_) => {
+            return []
+        }
+    }
+    return texts
+}
+
+function json_field_integer(fields: map<string, json_value>, name: string) -> integer {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_integer().value_or(-1)
+        }
+        error(_) => {
+            return -1
+        }
+    }
+}
+
+function json_field_boolean(fields: map<string, json_value>, name: string) -> boolean {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_boolean().value_or(false)
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function check_result_document(name: string, output: string, program: string, expected: string, expected_code: integer) -> integer {
+    match json.decode(output.trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    let mutable failures = 0
+                    failures = failures + check(json_field_text(fields, "program") == program, "{name} result program", output)
+                    failures = failures + check(json_field_texts(fields, "arguments").join(" ") == expected, "{name} result arguments", output)
+                    failures = failures + check(json_field_integer(fields, "exit_code") == expected_code, "{name} result exit_code", output)
+                    failures = failures + check(json_field_boolean(fields, "applied"), "{name} result applied", output)
+                    return failures
+                }
+                error(_) => {
+                    return check(false, "{name} result object", output)
+                }
+            }
+        }
+        error(_) => {
+            return check(false, "{name} result decode", output)
+        }
+    }
+}
+
+function check_apply(name: string, arguments: list<string>, program: string, expected: string, machine: boolean, fake: path, log: path) -> integer {
     let outcome = run_identity(arguments, fake, log, "0")
     match outcome {
         ok(completed) => {
@@ -72,6 +150,11 @@ function check_apply(name: string, arguments: list<string>, expected: string, fa
             failures = failures + check(completed.exit_code == 0, "{name} exit", "{completed.exit_code} {completed.standard_error.trim_whitespace()}")
             failures = failures + check(logged.length() == 1, "{name} once", "{logged.length()} invocation(s)")
             failures = failures + check(logged.join("|") == expected, "{name} arguments", logged.join("|"))
+            if machine {
+                failures = failures + check_result_document(name = name, output = completed.standard_output, program = program, expected = expected, expected_code = 0)
+            } else {
+                failures = failures + check(completed.standard_output == "", "{name} silent", completed.standard_output)
+            }
             return failures
         }
         error(failure) => {
@@ -142,39 +225,59 @@ function main() -> integer {
     failures = failures + install_fake(fake / "gpasswd", source)
     failures = failures + install_fake(fake / "groupdel", source)
 
-    failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply.log")
-    failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply-json.log")
-    failures = failures + check_apply(name = "user create apply global", arguments = ["--apply", "user", "create", "alice"], expected = "--create-home --shell /bin/bash alice", fake = fake, log = fake / "user-create-apply-global.log")
-    failures = failures + check_apply(name = "user delete apply global json", arguments = ["--apply", "--json", "user", "delete", "alice"], expected = "alice", fake = fake, log = fake / "user-delete-apply-global-json.log")
+    failures = failures + check_apply(name = "user create apply", arguments = ["user", "create", "alice", "--apply"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply.log")
+    failures = failures + check_apply(name = "user create apply json", arguments = ["user", "create", "alice", "--apply", "--json"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = true, fake = fake, log = fake / "user-create-apply-json.log")
+    failures = failures + check_apply(name = "user create apply global", arguments = ["--apply", "user", "create", "alice"], program = "useradd", expected = "--create-home --shell /bin/bash alice", machine = false, fake = fake, log = fake / "user-create-apply-global.log")
+    failures = failures + check_apply(name = "user delete apply global json", arguments = ["--apply", "--json", "user", "delete", "alice"], program = "userdel", expected = "alice", machine = true, fake = fake, log = fake / "user-delete-apply-global-json.log")
     failures = failures + check_dry_run(name = "group add dry-run global", arguments = ["--dry-run", "group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run-global.log")
     failures = failures + check_dry_run(name = "user create default", arguments = ["user", "create", "alice"], plan = "useradd", fake = fake, log = fake / "user-create-default.log")
     failures = failures + check_dry_run(name = "user create apply dry-run", arguments = ["user", "create", "alice", "--apply", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-apply-dry-run.log")
     failures = failures + check_dry_run(name = "user create dry-run", arguments = ["user", "create", "alice", "--dry-run"], plan = "useradd", fake = fake, log = fake / "user-create-dry-run.log")
+    let dry_json_outcome = run_identity(arguments = ["user", "create", "alice", "--apply", "--dry-run", "--json"], fake = fake, log = fake / "user-create-apply-dry-run-json.log", exit_code = "7")
+    match dry_json_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and not filesystem.path_exists(fake / "user-create-apply-dry-run-json.log"), "dry-run json skips the fake", completed.standard_error.trim_whitespace())
+            failures = failures + check(completed.standard_output.contains("\"program\":\"useradd\"") and not completed.standard_output.contains("\"applied\""), "dry-run json prints the plan", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "dry-run json run", failure.message)
+        }
+    }
     failures = failures + check_exit_code(name = "user create exit code", arguments = ["user", "create", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-create-exit.log")
+    let exit_json_outcome = run_identity(arguments = ["user", "create", "alice", "--apply", "--json"], fake = fake, log = fake / "user-create-exit-json.log", exit_code = "7")
+    match exit_json_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 7, "json apply propagates the exit code", "{completed.exit_code}")
+            failures = failures + check_result_document(name = "json apply failure", output = completed.standard_output, program = "useradd", expected = "--create-home --shell /bin/bash alice", expected_code = 7)
+        }
+        error(failure) => {
+            failures = failures + check(false, "json apply failure run", failure.message)
+        }
+    }
 
-    failures = failures + check_apply(name = "user delete apply", arguments = ["user", "delete", "alice", "--apply"], expected = "alice", fake = fake, log = fake / "user-delete-apply.log")
-    failures = failures + check_apply(name = "user delete apply json", arguments = ["user", "delete", "alice", "--apply", "--json"], expected = "alice", fake = fake, log = fake / "user-delete-apply-json.log")
+    failures = failures + check_apply(name = "user delete apply", arguments = ["user", "delete", "alice", "--apply"], program = "userdel", expected = "alice", machine = false, fake = fake, log = fake / "user-delete-apply.log")
+    failures = failures + check_apply(name = "user delete apply json", arguments = ["user", "delete", "alice", "--apply", "--json"], program = "userdel", expected = "alice", machine = true, fake = fake, log = fake / "user-delete-apply-json.log")
     failures = failures + check_dry_run(name = "user delete default", arguments = ["user", "delete", "alice"], plan = "userdel", fake = fake, log = fake / "user-delete-default.log")
     failures = failures + check_dry_run(name = "user delete dry-run", arguments = ["user", "delete", "alice", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-dry-run.log")
     failures = failures + check_dry_run(name = "user delete apply dry-run", arguments = ["user", "delete", "alice", "--apply", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-apply-dry-run.log")
     failures = failures + check_exit_code(name = "user delete exit code", arguments = ["user", "delete", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-exit.log")
 
-    failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-create-apply.log")
-    failures = failures + check_apply(name = "group create apply json", arguments = ["group", "create", "developers", "--apply", "--json"], expected = "developers", fake = fake, log = fake / "group-create-apply-json.log")
+    failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "developers", "--apply"], program = "groupadd", expected = "developers", machine = false, fake = fake, log = fake / "group-create-apply.log")
+    failures = failures + check_apply(name = "group create apply json", arguments = ["group", "create", "developers", "--apply", "--json"], program = "groupadd", expected = "developers", machine = true, fake = fake, log = fake / "group-create-apply-json.log")
     failures = failures + check_dry_run(name = "group create default", arguments = ["group", "create", "developers"], plan = "groupadd", fake = fake, log = fake / "group-create-default.log")
     failures = failures + check_dry_run(name = "group create dry-run", arguments = ["group", "create", "developers", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-dry-run.log")
     failures = failures + check_dry_run(name = "group create apply dry-run", arguments = ["group", "create", "developers", "--apply", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-apply-dry-run.log")
     failures = failures + check_exit_code(name = "group create exit code", arguments = ["group", "create", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-create-exit.log")
 
-    failures = failures + check_apply(name = "group add apply", arguments = ["group", "add", "alice", "developers", "--apply"], expected = "-a alice developers", fake = fake, log = fake / "group-add-apply.log")
-    failures = failures + check_apply(name = "group add apply json", arguments = ["group", "add", "alice", "developers", "--apply", "--json"], expected = "-a alice developers", fake = fake, log = fake / "group-add-apply-json.log")
+    failures = failures + check_apply(name = "group add apply", arguments = ["group", "add", "alice", "developers", "--apply"], program = "gpasswd", expected = "-a alice developers", machine = false, fake = fake, log = fake / "group-add-apply.log")
+    failures = failures + check_apply(name = "group add apply json", arguments = ["group", "add", "alice", "developers", "--apply", "--json"], program = "gpasswd", expected = "-a alice developers", machine = true, fake = fake, log = fake / "group-add-apply-json.log")
     failures = failures + check_dry_run(name = "group add default", arguments = ["group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-default.log")
     failures = failures + check_dry_run(name = "group add dry-run", arguments = ["group", "add", "alice", "developers", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run.log")
     failures = failures + check_dry_run(name = "group add apply dry-run", arguments = ["group", "add", "alice", "developers", "--apply", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-apply-dry-run.log")
     failures = failures + check_exit_code(name = "group add exit code", arguments = ["group", "add", "alice", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-add-exit.log")
 
-    failures = failures + check_apply(name = "group delete apply", arguments = ["group", "delete", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-delete-apply.log")
-    failures = failures + check_apply(name = "group delete apply json", arguments = ["group", "delete", "developers", "--apply", "--json"], expected = "developers", fake = fake, log = fake / "group-delete-apply-json.log")
+    failures = failures + check_apply(name = "group delete apply", arguments = ["group", "delete", "developers", "--apply"], program = "groupdel", expected = "developers", machine = false, fake = fake, log = fake / "group-delete-apply.log")
+    failures = failures + check_apply(name = "group delete apply json", arguments = ["group", "delete", "developers", "--apply", "--json"], program = "groupdel", expected = "developers", machine = true, fake = fake, log = fake / "group-delete-apply-json.log")
     failures = failures + check_dry_run(name = "group delete default", arguments = ["group", "delete", "developers"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-default.log")
     failures = failures + check_dry_run(name = "group delete dry-run", arguments = ["group", "delete", "developers", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-dry-run.log")
     failures = failures + check_dry_run(name = "group delete apply dry-run", arguments = ["group", "delete", "developers", "--apply", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-apply-dry-run.log")

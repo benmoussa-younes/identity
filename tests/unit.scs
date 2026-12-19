@@ -7,6 +7,7 @@ import "../tools/scripts/modules/contract.scs" as contract
 import "../tools/scripts/modules/gate-self.scs" as gate_self
 import "../tools/scripts/modules/gate-launchers.scs" as gate_launchers
 import "../tools/scripts/modules/repo.scs" as repo
+import "../scripts/modules/cli.scs" as command_line
 
 function root_path() -> path {
     return process.script_path().parent().parent()
@@ -359,6 +360,14 @@ function main() -> integer {
     failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "groupadd", "effects group create")
     failures = failures + check(effects_programs("scripts/commands/group/add.scs").join(",") == "gpasswd", "effects group add")
     failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "groupdel", "effects group delete")
+    failures = failures + check(command_line.trusted_location("/usr/sbin/useradd"), "trusted location /usr/sbin")
+    failures = failures + check(command_line.trusted_location("/usr/bin/useradd"), "trusted location /usr/bin")
+    failures = failures + check(command_line.trusted_location("/sbin/useradd"), "trusted location /sbin")
+    failures = failures + check(command_line.trusted_location("/bin/useradd"), "trusted location /bin")
+    failures = failures + check(not command_line.trusted_location("/usr/local/bin/useradd"), "trusted location rejects /usr/local/bin")
+    failures = failures + check(not command_line.trusted_location("/usr/bin/../etc/passwd"), "trusted location rejects traversal")
+    failures = failures + check(not command_line.trusted_location("/usr/binX/useradd"), "trusted location rejects a prefix directory")
+    failures = failures + check(not command_line.trusted_location("/opt/useradd"), "trusted location rejects /opt")
     failures = failures + check(language.lint_arguments("scripts/bin/identity.scs").contains("--deny-warnings"), "launcher lint denies warnings")
     failures = failures + check(language.lint_arguments("tools/scripts/modules/language.scs").contains("--module") and language.lint_arguments("tools/scripts/modules/language.scs").contains("--deny-warnings"), "module lint is strict")
     failures = failures + check(not contract.mandatory().contains("reuse") and not contract.mandatory().contains("mdformat") and not contract.mandatory().contains("yamllint"), "external tools leave the gate")

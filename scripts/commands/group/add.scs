@@ -21,6 +21,6 @@ if not group.existing_name_valid(group_name) {
 let addition_arguments = group.addition_arguments(user_name = user_name, group_name = group_name)
 if command_line.apply_requested(parsed) {
     command_line.ensure_trusted("gpasswd")
-    command_line.run(process.request("gpasswd", addition_arguments))
+    command_line.run(process.request("gpasswd", addition_arguments), "gpasswd", addition_arguments, parsed)
 }
 command_line.print_plan("gpasswd", addition_arguments, parsed)

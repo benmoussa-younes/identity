@@ -7,6 +7,13 @@ public record CommandPlan {
     arguments: list<string>
 }
 
+public record AppliedResult {
+    program: string,
+    arguments: list<string>,
+    exit_code: integer,
+    applied: boolean
+}
+
 public enum Mode {
     plan,
     apply
@@ -98,14 +105,45 @@ public function apply_requested(parsed: cli_arguments) -> boolean {
     }
 }
 
-public function run(request: run_request) -> unit {
-    match process.run_inherit(request) {
-        ok(exit_code) => {
-            process.exit_with_code(exit_code)
+public function run(request: run_request, program: string, arguments: list<string>, parsed: cli_arguments) -> unit {
+    match output_of(parsed) {
+        Output.machine => {
+            match process.run(request) {
+                ok(completed) => {
+                    if completed.standard_output != "" {
+                        io.write_standard_error(completed.standard_output)
+                    }
+                    if completed.standard_error != "" {
+                        io.write_standard_error(completed.standard_error)
+                    }
+                    let result = AppliedResult(program = program, arguments = arguments, exit_code = completed.exit_code, applied = true)
+                    match json.encode(result) {
+                        ok(text) => {
+                            io.write_standard_output_line(text)
+                        }
+                        error(failure) => {
+                            io.write_standard_error_line("identity: {failure.message}")
+                            process.exit_with_code(2)
+                        }
+                    }
+                    process.exit_with_code(completed.exit_code)
+                }
+                error(failure) => {
+                    io.write_standard_error_line("identity: {failure.message}")
+                    process.exit_with_code(2)
+                }
+            }
         }
-        error(failure) => {
-            io.write_standard_error_line("identity: {failure.message}")
-            process.exit_with_code(2)
+        Output.human => {
+            match process.run_inherit(request) {
+                ok(exit_code) => {
+                    process.exit_with_code(exit_code)
+                }
+                error(failure) => {
+                    io.write_standard_error_line("identity: {failure.message}")
+                    process.exit_with_code(2)
+                }
+            }
         }
     }
 }
@@ -131,7 +169,7 @@ public function ensure_trusted(name: string) -> unit {
     }
 }
 
-function trusted_location(program_path: string) -> boolean {
+public function trusted_location(program_path: string) -> boolean {
     let directory = program_path.to_path().parent().to_string()
     return directory == "/usr/sbin" or directory == "/usr/bin" or directory == "/sbin" or directory == "/bin"
 }
