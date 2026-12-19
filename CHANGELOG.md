@@ -32,8 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   output to standard error.
 - `identity describe [DOMAIN] [VERB]` prints the command catalogue as one JSON
   document.
-- Tests cover the command and option matrix, the installed launcher, the
-  Debian package tree and fake `getent`/`pgrep` fixtures.
 
 ### Changed
 
@@ -56,9 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `help` and `--help` refuse an unknown target or extra token.
 - `describe` empty filter, generated help, usage text and man page agree with
   the catalogue.
-- The security policy lists `usermod` and `getent` among the launched tools;
-  the package ships the inventory module and the committed fake `getent`
-  fixture.
+- The security policy lists `usermod` and `getent` among the launched tools,
+  and the package install ships the inventory module.
 
 ## [0.2.0](https://github.com/benmoussa-younes/identity/compare/0.1.3...0.2.0) - 2026-12-12
 

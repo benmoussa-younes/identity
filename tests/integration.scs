@@ -1034,6 +1034,32 @@ function main() -> integer {
             failures = failures + check(false, "policy apply json run", failure.message)
         }
     }
+    let order_group_policy = fake / "policy-order-group.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"group add","user":"alice","group":"newgroup"}]}""", order_group_policy).ignore_error()
+    let order_group_log = fake / "policy-order-group.log"
+    let order_group_apply = run_identity(arguments = ["policy", "apply", order_group_policy.to_string(), "--apply"], fake = fake, log = order_group_log, exit_code = "0")
+    match order_group_apply {
+        ok(completed) => {
+            let logged = arguments_logged(order_group_log)
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 2 and logged[0] == "newgroup" and logged[1] == "-a alice newgroup", "policy prechecks follow earlier group create", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy order group run", failure.message)
+        }
+    }
+    let order_user_policy = fake / "policy-order-user.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user create","name":"newuser"},{"kind":"user lock","name":"newuser"}]}""", order_user_policy).ignore_error()
+    let order_user_log = fake / "policy-order-user.log"
+    let order_user_apply = run_identity(arguments = ["policy", "apply", order_user_policy.to_string(), "--apply"], fake = fake, log = order_user_log, exit_code = "0")
+    match order_user_apply {
+        ok(completed) => {
+            let logged = arguments_logged(order_user_log)
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 2 and logged[0] == "--create-home --shell /bin/bash newuser" and logged[1] == "--lock newuser", "policy prechecks follow earlier user create", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy order user run", failure.message)
+        }
+    }
     failures = failures + check_dry_run(name = "permission dry-run", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply", "--dry-run"], plan = "chmod 0644 /accounts/alice", fake = fake, log = fake / "permission-dry-run.log")
     failures = failures + check_exit_code(name = "permission exit code", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply"], expected_code = "7", fake = fake, log = fake / "permission-exit.log")
     let policy_stop_file = fake / "policy-stop.json"

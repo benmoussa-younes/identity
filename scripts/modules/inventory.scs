@@ -278,3 +278,37 @@ public function existing_group_failure(name: string) -> option<InventoryFailure>
         }
     }
 }
+
+public function known_user(name: string, known: map<string, boolean>) -> result<boolean, InventoryFailure> {
+    if known.contains_key(name) {
+        return ok(known.get_value(name).value_or(false))
+    }
+    match lookup_user(name) {
+        ok(_) => {
+            return ok(true)
+        }
+        error(failure) => {
+            if failure.code == "not_found" {
+                return ok(false)
+            }
+            return error(failure)
+        }
+    }
+}
+
+public function known_group(name: string, known: map<string, boolean>) -> result<boolean, InventoryFailure> {
+    if known.contains_key(name) {
+        return ok(known.get_value(name).value_or(false))
+    }
+    match lookup_group(name) {
+        ok(_) => {
+            return ok(true)
+        }
+        error(failure) => {
+            if failure.code == "not_found" {
+                return ok(false)
+            }
+            return error(failure)
+        }
+    }
+}
