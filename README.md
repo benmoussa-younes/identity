@@ -59,4 +59,4 @@ path of this checkout, and the prefix must be on `PATH`.
 ## Maintainers
 
 - Younes BENMOUSSA; early development — the `user`, `group`, `permission` and
-  `policy` commands are shipped; key management is planned.
+  `policy` commands are shipped.

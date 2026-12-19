@@ -10,6 +10,7 @@
 /accept/
 /scripts-0.7.1
 /docs/
+/AGENTS.md
 /debian/.debhelper/
 /debian/debhelper-build-stamp
 /debian/files
