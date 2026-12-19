@@ -16,17 +16,25 @@ command_line.ensure_trusted("getent")
 match inventory.group_entries() {
     ok(entries) => {
         if parsed.has("json") {
-            let document = inventory.GroupListDocument(schema_version = 1, groups = entries)
-            match json.encode(document) {
-                ok(text) => {
-                    io.write_standard_output_line(text)
-                    process.exit_with_code(0)
+            io.write_standard_output("\{\"schema_version\":1,\"groups\":[")
+            let mutable first = true
+            for entry in entries {
+                if not first {
+                    io.write_standard_output(",")
                 }
-                error(failure) => {
-                    io.write_standard_error_line("identity: {failure.message}")
-                    process.exit_with_code(2)
+                match json.encode(entry) {
+                    ok(text) => {
+                        io.write_standard_output(text)
+                        first = false
+                    }
+                    error(failure) => {
+                        io.write_standard_error_line("identity: {failure.message}")
+                        process.exit_with_code(2)
+                    }
                 }
             }
+            io.write_standard_output_line("]\}")
+            process.exit_with_code(0)
         }
         for entry in entries {
             io.write_standard_output_line(inventory.group_text(entry))
