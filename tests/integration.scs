@@ -153,24 +153,28 @@ function main() -> integer {
     failures = failures + check_apply(name = "user delete apply json", arguments = ["user", "delete", "alice", "--apply", "--json"], expected = "alice", fake = fake, log = fake / "user-delete-apply-json.log")
     failures = failures + check_dry_run(name = "user delete default", arguments = ["user", "delete", "alice"], plan = "userdel", fake = fake, log = fake / "user-delete-default.log")
     failures = failures + check_dry_run(name = "user delete dry-run", arguments = ["user", "delete", "alice", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-dry-run.log")
+    failures = failures + check_dry_run(name = "user delete apply dry-run", arguments = ["user", "delete", "alice", "--apply", "--dry-run"], plan = "userdel", fake = fake, log = fake / "user-delete-apply-dry-run.log")
     failures = failures + check_exit_code(name = "user delete exit code", arguments = ["user", "delete", "alice", "--apply"], expected_code = "7", fake = fake, log = fake / "user-delete-exit.log")
 
     failures = failures + check_apply(name = "group create apply", arguments = ["group", "create", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-create-apply.log")
     failures = failures + check_apply(name = "group create apply json", arguments = ["group", "create", "developers", "--apply", "--json"], expected = "developers", fake = fake, log = fake / "group-create-apply-json.log")
     failures = failures + check_dry_run(name = "group create default", arguments = ["group", "create", "developers"], plan = "groupadd", fake = fake, log = fake / "group-create-default.log")
     failures = failures + check_dry_run(name = "group create dry-run", arguments = ["group", "create", "developers", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-dry-run.log")
+    failures = failures + check_dry_run(name = "group create apply dry-run", arguments = ["group", "create", "developers", "--apply", "--dry-run"], plan = "groupadd", fake = fake, log = fake / "group-create-apply-dry-run.log")
     failures = failures + check_exit_code(name = "group create exit code", arguments = ["group", "create", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-create-exit.log")
 
     failures = failures + check_apply(name = "group add apply", arguments = ["group", "add", "alice", "developers", "--apply"], expected = "-a alice developers", fake = fake, log = fake / "group-add-apply.log")
     failures = failures + check_apply(name = "group add apply json", arguments = ["group", "add", "alice", "developers", "--apply", "--json"], expected = "-a alice developers", fake = fake, log = fake / "group-add-apply-json.log")
     failures = failures + check_dry_run(name = "group add default", arguments = ["group", "add", "alice", "developers"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-default.log")
     failures = failures + check_dry_run(name = "group add dry-run", arguments = ["group", "add", "alice", "developers", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-dry-run.log")
+    failures = failures + check_dry_run(name = "group add apply dry-run", arguments = ["group", "add", "alice", "developers", "--apply", "--dry-run"], plan = "gpasswd -a alice developers", fake = fake, log = fake / "group-add-apply-dry-run.log")
     failures = failures + check_exit_code(name = "group add exit code", arguments = ["group", "add", "alice", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-add-exit.log")
 
     failures = failures + check_apply(name = "group delete apply", arguments = ["group", "delete", "developers", "--apply"], expected = "developers", fake = fake, log = fake / "group-delete-apply.log")
     failures = failures + check_apply(name = "group delete apply json", arguments = ["group", "delete", "developers", "--apply", "--json"], expected = "developers", fake = fake, log = fake / "group-delete-apply-json.log")
     failures = failures + check_dry_run(name = "group delete default", arguments = ["group", "delete", "developers"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-default.log")
     failures = failures + check_dry_run(name = "group delete dry-run", arguments = ["group", "delete", "developers", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-dry-run.log")
+    failures = failures + check_dry_run(name = "group delete apply dry-run", arguments = ["group", "delete", "developers", "--apply", "--dry-run"], plan = "groupdel developers", fake = fake, log = fake / "group-delete-apply-dry-run.log")
     failures = failures + check_exit_code(name = "group delete exit code", arguments = ["group", "delete", "developers", "--apply"], expected_code = "7", fake = fake, log = fake / "group-delete-exit.log")
 
     let prefix = fake / "bin"
@@ -223,6 +227,23 @@ function main() -> integer {
         }
         error(failure) => {
             failures = failures + check(false, "apply refuses a missing tool run", failure.message)
+        }
+    }
+    let missing_cases: list<list<string>> = [
+        ["user", "delete", "alice", "--apply"],
+        ["group", "create", "developers", "--apply"],
+        ["group", "add", "alice", "developers", "--apply"],
+        ["group", "delete", "developers", "--apply"]
+    ]
+    for arguments in missing_cases {
+        let outcome = process.run(process.request("./scripts/bin/identity.scs", arguments).with_working_directory(root_path()).with_environment({"PATH": empty_path.to_string()}).with_timeout(120000))
+        match outcome {
+            ok(completed) => {
+                failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("not on PATH"), "apply refuses missing tool [{arguments.join(" ")}]", completed.standard_error.trim_whitespace())
+            }
+            error(failure) => {
+                failures = failures + check(false, "apply refuses missing tool run [{arguments.join(" ")}]", failure.message)
+            }
         }
     }
     empty_handle.release().ignore_error()

@@ -551,6 +551,149 @@ function main() -> integer {
     failures = failures + check(exit_code_of(delete_invalid_name) == 2, "user delete invalid name exit")
     failures = failures + check(output_of(delete_invalid_name).trim_whitespace() == "", "user delete invalid name output")
     failures = failures + check(error_of(delete_invalid_name).trim_whitespace() != "", "user delete invalid name message")
+
+    let no_arguments = run_identity([])
+    failures = failures + check(exit_code_of(no_arguments) == 0 and output_of(no_arguments).contains("usage: identity"), "entry no arguments prints usage")
+    let help_alias = run_identity(["help"])
+    failures = failures + check(exit_code_of(help_alias) == 0 and output_of(help_alias) == output_of(help), "entry help alias matches --help")
+    let version_flag = run_identity(["--version"])
+    failures = failures + check(exit_code_of(version_flag) == 0 and output_of(version_flag).trim_whitespace() == "identity 0.2.0", "entry --version alias")
+    let version_flag_machine = run_identity(["--version", "--json"])
+    failures = failures + check(exit_code_of(version_flag_machine) == 0 and output_of(version_flag_machine).contains("\"version\":\"0.2.0\""), "entry --version --json alias")
+    let version_flag_help = run_identity(["--version", "--help"])
+    failures = failures + check(exit_code_of(version_flag_help) == 0 and output_of(version_flag_help).contains("usage: identity version"), "entry --version --help alias")
+    failures = failures + check(exit_code_of(run_identity(["--version", "extra"])) == 2, "entry --version extra argument rejected")
+    let unknown_control = run_identity(["nope" + control_character()])
+    failures = failures + check(exit_code_of(unknown_control) == 2 and not output_of(unknown_control).contains(control_character()) and not error_of(unknown_control).contains(control_character()), "entry unknown command does not echo control")
+
+    let command_help_cases: list<list<string>> = [
+        ["user", "create", "--help"],
+        ["user", "delete", "--help"],
+        ["group", "create", "--help"],
+        ["group", "add", "--help"],
+        ["group", "delete", "--help"]
+    ]
+    for arguments in command_help_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 0 and output_of(result).contains("Options:") and output_of(result).contains("--help"), "command help {arguments[0]} {arguments[1]}")
+    }
+    let positional_help = run_identity(["user", "create", "alice", "--help"])
+    failures = failures + check(exit_code_of(positional_help) == 0 and output_of(positional_help).contains("identity user create"), "help after positional")
+
+    let catalogue_text = output_of(catalogue)
+    failures = failures + check(catalogue_text.contains("\"schema_version\":1") and catalogue_text.contains("\"program\":\"identity\""), "describe schema header")
+    failures = failures + check(not catalogue_text.trim_whitespace().contains("\n"), "describe is one line")
+    let command_names: list<string> = ["version", "describe", "user create", "user delete", "group create", "group add", "group delete", "permission set", "policy plan", "policy apply"]
+    for command_name in command_names {
+        failures = failures + check(catalogue_text.contains("\"name\":\"{command_name}\""), "describe lists {command_name}")
+    }
+    let group_catalogue = run_identity(["describe", "group"])
+    failures = failures + check(exit_code_of(group_catalogue) == 0 and output_of(group_catalogue).contains("\"name\":\"group add\"") and not output_of(group_catalogue).contains("\"name\":\"user create\""), "describe filters a domain")
+    failures = failures + check(exit_code_of(run_identity(["describe", "nope", "create"])) == 2, "describe refuses an unknown pair")
+    failures = failures + check(exit_code_of(run_identity(["describe", "user", "create", "extra"])) == 2, "describe refuses an extra positional")
+    let describe_help = run_identity(["describe", "--help"])
+    failures = failures + check(exit_code_of(describe_help) == 0 and output_of(describe_help).contains("identity describe"), "describe help")
+    failures = failures + check(exit_code_of(run_identity(["describe", "--json"])) == 2, "describe refuses an unknown option")
+
+    let create_terminated = run_identity(["user", "create", "--", "alice"])
+    failures = failures + check(exit_code_of(create_terminated) == 0 and output_of(create_terminated).trim_whitespace() == "useradd --create-home --shell /bin/bash alice", "terminator user create")
+    let delete_terminated = run_identity(["user", "delete", "--", "alice"])
+    failures = failures + check(exit_code_of(delete_terminated) == 0 and output_of(delete_terminated).trim_whitespace() == "userdel alice", "terminator user delete")
+    let group_create_terminated = run_identity(["group", "create", "--", "developers"])
+    failures = failures + check(exit_code_of(group_create_terminated) == 0 and output_of(group_create_terminated).trim_whitespace() == "groupadd developers", "terminator group create")
+    let group_add_terminated = run_identity(["group", "add", "--", "alice", "developers"])
+    failures = failures + check(exit_code_of(group_add_terminated) == 0 and output_of(group_add_terminated).trim_whitespace() == "gpasswd -a alice developers", "terminator group add")
+    let group_delete_terminated = run_identity(["group", "delete", "--", "developers"])
+    failures = failures + check(exit_code_of(group_delete_terminated) == 0 and output_of(group_delete_terminated).trim_whitespace() == "groupdel developers", "terminator group delete")
+    failures = failures + check(exit_code_of(run_identity(["user", "create", "alice", "--", "--shell"])) == 2, "terminator keeps a later token positional")
+    let describe_terminated = run_identity(["describe", "--", "user"])
+    failures = failures + check(exit_code_of(describe_terminated) == 0 and output_of(describe_terminated).contains("\"name\":\"user create\""), "terminator describe")
+
+    let repeated_cases: list<list<string>> = [
+        ["user", "create", "alice", "--shell", "/bin/bash", "--shell", "/bin/zsh"],
+        ["user", "create", "alice", "--groups", "developers", "--groups", "admins"],
+        ["user", "delete", "alice", "--json", "--json"],
+        ["group", "create", "developers", "--dry-run", "--dry-run"],
+        ["group", "add", "alice", "developers", "--apply", "--apply"],
+        ["group", "delete", "developers", "--json", "--json"]
+    ]
+    for arguments in repeated_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("repeated"), "repeated option [{arguments.join(" ")}]")
+    }
+    let unknown_option_cases: list<list<string>> = [
+        ["user", "create", "alice", "--bogus"],
+        ["user", "delete", "alice", "--bogus"],
+        ["group", "create", "developers", "--bogus"],
+        ["group", "add", "alice", "developers", "--bogus"],
+        ["group", "delete", "developers", "--bogus"]
+    ]
+    for arguments in unknown_option_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("unknown option"), "unknown option [{arguments.join(" ")}]")
+    }
+    let required_cases: list<list<string>> = [
+        ["user", "create"],
+        ["user", "delete"],
+        ["group", "create"],
+        ["group", "add"],
+        ["group", "add", "alice"],
+        ["group", "delete"]
+    ]
+    for arguments in required_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("required argument"), "required argument [{arguments.join(" ")}]")
+    }
+    let extra_cases: list<list<string>> = [
+        ["user", "create", "alice", "extra"],
+        ["user", "delete", "alice", "extra"],
+        ["group", "create", "developers", "extra"],
+        ["group", "add", "alice", "developers", "extra"],
+        ["group", "delete", "developers", "extra"]
+    ]
+    for arguments in extra_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and error_of(result).contains("unexpected positional argument"), "extra positional [{arguments.join(" ")}]")
+    }
+
+    let long_name = "abcdefghijklmnopqrstuvwxyzabcdef"
+    let long_user = run_identity(["user", "create", long_name])
+    failures = failures + check(long_name.length() == 32 and exit_code_of(long_user) == 0 and output_of(long_user).contains(long_name), "user create accepts 32 character name")
+    let long_group = run_identity(["group", "create", long_name])
+    failures = failures + check(exit_code_of(long_group) == 0 and output_of(long_group).contains(long_name), "group create accepts 32 character name")
+    let too_long_user = run_identity(["user", "create", long_name + "g"])
+    failures = failures + check(exit_code_of(too_long_user) == 2 and error_of(too_long_user).contains("invalid user name"), "user create refuses 33 character name")
+    let too_long_group = run_identity(["group", "create", long_name + "g"])
+    failures = failures + check(exit_code_of(too_long_group) == 2 and error_of(too_long_group).contains("invalid group name"), "group create refuses 33 character name")
+    let invalid_name_cases: list<list<string>> = [
+        ["user", "create", "1alice"],
+        ["user", "create", "alice.test"],
+        ["user", "create", "--", "-alice"],
+        ["user", "create", "alice:dev"],
+        ["group", "create", "1developers"],
+        ["group", "delete", "Bad!"],
+        ["group", "add", "alice", "Bad!"],
+        ["group", "add", "Bad!", "developers"]
+    ]
+    for arguments in invalid_name_cases {
+        let result = run_identity(arguments)
+        failures = failures + check(exit_code_of(result) == 2 and (error_of(result).contains("invalid user name") or error_of(result).contains("invalid group name")), "invalid name [{arguments.join(" ")}]")
+    }
+    let plain_underscore = run_identity(["user", "create", "_alice"])
+    failures = failures + check(exit_code_of(plain_underscore) == 0 and output_of(plain_underscore).contains("_alice"), "user create accepts leading underscore")
+    let early_specific = run_identity(["user", "create", "--shell", "/bin/zsh", "alice"])
+    failures = failures + check(exit_code_of(early_specific) == 0 and output_of(early_specific).trim_whitespace() == "useradd --create-home --shell /bin/zsh alice", "specific option before positional accepted")
+
+    let control_delete = run_identity(["user", "delete", control_character() + "bad"])
+    failures = failures + check(exit_code_of(control_delete) == 2 and error_of(control_delete).contains("invalid user name") and not error_of(control_delete).contains(control_character()), "user delete control name rejected")
+    let control_group_delete = run_identity(["group", "delete", control_character() + "bad"])
+    failures = failures + check(exit_code_of(control_group_delete) == 2 and error_of(control_group_delete).contains("invalid group name") and not error_of(control_group_delete).contains(control_character()), "group delete control name rejected")
+    let control_group_add_user = run_identity(["group", "add", control_character() + "alice", "developers"])
+    failures = failures + check(exit_code_of(control_group_add_user) == 2 and error_of(control_group_add_user).contains("invalid user name") and not error_of(control_group_add_user).contains(control_character()), "group add control user rejected")
+    let control_group_add_group = run_identity(["group", "add", "alice", control_character() + "developers"])
+    failures = failures + check(exit_code_of(control_group_add_group) == 2 and error_of(control_group_add_group).contains("invalid group name") and not error_of(control_group_add_group).contains(control_character()), "group add control group rejected")
+    let json_lines = output_of(machine).trim_whitespace().split("\n")
+    failures = failures + check(json_lines.length() == 1, "user create json is one line")
     if failures == 0 {
         io.write_standard_output_line("PASS tests")
         return 0
