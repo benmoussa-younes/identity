@@ -649,7 +649,7 @@ function main() -> integer {
     failures = failures + check_dry_run(name = "permission dry-run", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply", "--dry-run"], plan = "chmod 0644 /accounts/alice", fake = fake, log = fake / "permission-dry-run.log")
     failures = failures + check_exit_code(name = "permission exit code", arguments = ["permission", "set", "/accounts/alice", "--mode", "0644", "--apply"], expected_code = "7", fake = fake, log = fake / "permission-exit.log")
     let policy_stop_file = fake / "policy-stop.json"
-    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755"}]}""", policy_stop_file).ignore_error()
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","mode":"0755"},{"kind":"group delete","name":"developers"}]}""", policy_stop_file).ignore_error()
     let policy_stop_log = fake / "policy-stop.log"
     let policy_stop = run_identity_with_failure(arguments = ["policy", "apply", policy_stop_file.to_string(), "--apply", "--json"], fake = fake, log = policy_stop_log, exit_code = "0", fail_program = "chmod")
     match policy_stop {
@@ -662,6 +662,62 @@ function main() -> integer {
         }
         error(failure) => {
             failures = failures + check(false, "policy stop run", failure.message)
+        }
+    }
+    let permission_stop_log = fake / "permission-stop.log"
+    let permission_stop = run_identity_with_failure(arguments = ["permission", "set", "/accounts/alice", "--owner", "alice", "--mode", "0755", "--apply", "--json"], fake = fake, log = permission_stop_log, exit_code = "0", fail_program = "chown")
+    match permission_stop {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let commands = json_field_objects(fields, "commands")
+            let logged = arguments_logged(permission_stop_log)
+            failures = failures + check(completed.exit_code == 9 and logged.length() == 1 and logged[0] == "alice /accounts/alice", "permission stops on chown failure before chmod", completed.standard_error.trim_whitespace())
+            failures = failures + check(commands.length() == 1 and json_field_integer(commands[0], "exit_code") == 9, "permission failure json reports per-command status", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "permission stop run", failure.message)
+        }
+    }
+    let restricted = fake / "restricted"
+    filesystem.make_directory_tree(restricted).ignore_error()
+    filesystem.make_symbolic_link(target_path = "/usr/bin/scripts".to_path(), link_path = restricted / "scripts").ignore_error()
+    failures = failures + install_fake(restricted / "groupadd", source)
+    let preflight_log = fake / "preflight.log"
+    let mutable preflight_overlay: map<string, string> = {}
+    preflight_overlay["PATH"] = restricted.to_string()
+    preflight_overlay["IDENTITY_FAKE_LOG"] = preflight_log.to_string()
+    preflight_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    let preflight = process.run(process.request("./scripts/bin/identity.scs", ["policy", "apply", policy_stop_file.to_string(), "--apply"]).with_working_directory(root_path()).with_environment(preflight_overlay).with_timeout(120000))
+    match preflight {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("chmod is not on PATH") and not filesystem.path_exists(preflight_log), "policy preflights every tool before running any action", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy preflight run", failure.message)
+        }
+    }
+    let bad_dir = fake / "bad"
+    filesystem.make_directory_tree(bad_dir).ignore_error()
+    let bad_chown = bad_dir / "chown"
+    filesystem.write_file_overwrite("#!/no-such-interpreter\n", bad_chown).ignore_error()
+    filesystem.set_permissions(bad_chown, 0o755).ignore_error()
+    let partial_policy = fake / "policy-partial.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"developers"},{"kind":"permission set","path":"/accounts/alice","owner":"alice"}]}""", partial_policy).ignore_error()
+    let partial_log = fake / "partial.log"
+    let partial_base_path = environment.get_variable("PATH").value_or("")
+    let mutable partial_overlay: map<string, string> = {}
+    partial_overlay["PATH"] = "{bad_dir}:{fake}:{partial_base_path}"
+    partial_overlay["IDENTITY_FAKE_LOG"] = partial_log.to_string()
+    partial_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    let partial = process.run(process.request("./scripts/bin/identity.scs", ["policy", "apply", partial_policy.to_string(), "--apply", "--json"]).with_working_directory(root_path()).with_environment(partial_overlay).with_timeout(120000))
+    match partial {
+        ok(completed) => {
+            let fields = decode_map(completed.standard_output)
+            let commands = json_field_objects(fields, "commands")
+            failures = failures + check(completed.exit_code == 2 and commands.length() == 1 and json_field_text(commands[0], "program") == "groupadd" and completed.standard_error != "", "machine launch failure emits a partial result document", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy partial launch run", failure.message)
         }
     }
     let stream_human_log = fake / "stream-human.log"

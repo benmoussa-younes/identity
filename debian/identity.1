@@ -283,7 +283,7 @@ Supported action kinds are
 .BR "user modify" ,
 .BR "user lock" ,
 .BR "user unlock" ,
-.BR "user delete
+.BR "user delete" ,
 and
 .BR "permission set" .
 Fields are
@@ -327,21 +327,30 @@ It wins over
 .BR \-\-apply .
 .TP
 .B \-\-json
-Print one object with
+Print one plan object with
 .I program
 and
 .I arguments
-instead of the plain line.
+for a single-command plan, or a document with
+.I schema_version
+and a
+.I commands
+array for permission and policy commands, instead of the plain lines.
 With
 .B \-\-apply
-the command runs and one object with
+a single command prints one object with
 .IR program ,
 .IR arguments ,
 .I exit_code
 and
-.I applied
-is printed on standard output, then the exit status of the system command
-is returned.
+.IR applied ,
+while permission and policy commands print a
+.I commands
+array with per-command
+.I exit_code
+and
+.IR applied ;
+the exit status of the system command is returned.
 Tool output is forwarded to standard error so standard output stays one
 JSON document.
 .TP
