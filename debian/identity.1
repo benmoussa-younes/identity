@@ -1,37 +1,48 @@
-.TH IDENTITY 1 "2026-12-12" "identity 0.2.0" "User Commands"
+.TH IDENTITY 1 "2026-12-19" "identity 0.2.0" "User Commands"
 .SH NAME
 identity \- render explicit user, group, permission and policy plans
 .SH SYNOPSIS
 .B identity \-\-help
 .br
 .B identity help
+[\fICOMMAND\fR]
 .br
 .B identity \-\-version
 .br
-.B identity version
-[\fB\-\-json\fR | \fB\-\-help\fR]
+.B identity [\fB\-\-json\fR] version
 .br
-.B identity user create
+.B identity describe
+[\fIDOMAIN\fR
+[\fIVERB\fR]]
+.br
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] user create
 .I NAME
-[\fB\-\-groups\fR \fItext\fR]
 [\fB\-\-shell\fR \fIpath\fR]
-[\fB\-\-apply\fR]
+[\fB\-\-groups\fR \fItext\fR]
 .br
-.B identity user delete
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] user delete
 .I NAME
-[\fB\-\-apply\fR]
 .br
-.B identity group create
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] group create
 .I NAME
-[\fB\-\-apply\fR]
 .br
-.B identity group add
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] group add
 .I USER GROUP
-[\fB\-\-apply\fR]
 .br
-.B identity group delete
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] group delete
 .I NAME
-[\fB\-\-apply\fR]
+.br
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] permission set
+.I PATH
+[\fB\-\-mode\fR \fIMODE\fR]
+[\fB\-\-owner\fR \fIUSER\fR]
+[\fB\-\-group\fR \fIGROUP\fR]
+.br
+.B identity policy plan
+.I FILE
+.br
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] policy apply
+.I FILE
 .SH DESCRIPTION
 .B identity
 renders the exact system command for a change to users, groups, permissions
@@ -48,11 +59,35 @@ The system tools are
 and
 .BR groupdel (8).
 .PP
-A name, a shell path and a group name are validated before a plan is
+Global options
+.RB ( \-\-apply ,
+.BR \-\-dry\-run ,
+.BR \-\-json ,
+.BR \-\-help )
+are accepted before the command or after it.
+Options specific to a command are written last, after the command positionals.
+The
+.B \-\-
+terminator ends option parsing; every later word is positional.
+.PP
+A name, a shell path and a group list are validated before a plan is
 rendered.
 An invalid value exits with status 2 and no plan is printed.
 No shell is invoked: every command is an argument list, so quoting cannot
 change it.
+Create commands accept names matching
+.BR [a-z_][a-z0-9_-]*
+of at most 32 characters.
+Commands that address existing accounts or groups (user delete, group add
+and group delete) also accept names with uppercase letters, dots and a
+trailing dollar, matching
+.BR [A-Za-z_][A-Za-z0-9._-]* ,
+so existing accounts can be managed.
+A shell path is absolute, uses letters, digits, dot, underscore, plus, slash
+and hyphen, and has no trailing slash, empty segment, dot or dot-dot segment.
+A
+.B \-\-groups
+list is comma separated; an empty member is refused.
 .SH COMMANDS
 .TP
 .B version
@@ -65,19 +100,19 @@ and
 .I version
 instead.
 .B \-\-help
-prints the synopsis of the command.
+prints the generated synopsis of the command.
 .TP
 .B describe [\fIDOMAIN\fR [\fIVERB\fR]]
 Print the command catalogue as one JSON document on standard output; a domain,
 or a domain and a verb, narrows it.
+An empty or missing filter lists the full catalogue.
 .TP
 .B user create \fINAME\fR
 Render a
 .B useradd
 plan for a new account.
 .BR \-\-shell
-sets the login shell, an absolute path of letters, digits, dot, underscore,
-plus, slash and hyphen, default
+sets the login shell, default
 .IR /bin/bash .
 .BR \-\-groups
 sets a comma-separated list of groups.
@@ -101,11 +136,29 @@ plan that adds the user to the group.
 Render a
 .B groupdel
 plan.
+.TP
+.B permission set \fIPATH\fR
+Planned command; it currently exits with status 2 and says it is not
+implemented yet.
+It accepts
+.BR \-\-mode ,
+.BR \-\-owner
+and
+.BR \-\-group .
+.TP
+.B policy plan \fIFILE\fR
+Planned command; it currently exits with status 2 and says it is not
+implemented yet.
+.TP
+.B policy apply \fIFILE\fR
+Planned command; it currently exits with status 2 and says it is not
+implemented yet.
 .PP
-The \fBpermission set\fR, \fBpolicy plan\fR and \fBpolicy apply\fR commands
-are planned and are not implemented yet;
-.B identity \-\-help
-lists them as planned.
+Running
+.B identity
+with a domain and no verb, or with a domain and
+.BR \-\-help ,
+lists the verbs under that domain.
 .SH OPTIONS
 .TP
 .B \-\-apply
@@ -125,10 +178,20 @@ and
 instead of the plain line.
 With
 .B \-\-apply
-the command runs as usual and the plan is not printed.
+the command runs and one object with
+.IR program ,
+.IR arguments ,
+.I exit_code
+and
+.I applied
+is printed on standard output, then the exit status of the system command
+is returned.
+Tool output is forwarded to standard error so standard output stays one
+JSON document.
 .TP
 .B \-\-help
-Print the generated synopsis of the command.
+Print the generated synopsis of the command, or the top-level usage without
+a command.
 .TP
 .B \-\-
 End option parsing; every later token is positional.
@@ -144,8 +207,9 @@ the exit status of the system command that ran.
 .TP
 .B 2
 Usage error: an unknown command, an invalid name, an invalid path, a repeated
-option or a missing positional argument; also a system command that cannot be
-launched, or a plan that cannot be rendered.
+option, a missing or extra positional argument, a not-implemented planned
+command, or a system command that cannot be launched, or a plan that cannot
+be rendered.
 .SH FILES
 .TP
 .I /usr/lib/identity/bin/identity

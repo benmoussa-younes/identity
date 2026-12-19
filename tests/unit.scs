@@ -249,6 +249,62 @@ function c1_character() -> string {
     }
 }
 
+function json_field_integer(fields: map<string, json_value>, name: string) -> integer {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_integer().value_or(-1)
+        }
+        error(_) => {
+            return -1
+        }
+    }
+}
+
+function json_field_boolean(fields: map<string, json_value>, name: string) -> boolean {
+    match fields.get_value(name) {
+        ok(value) => {
+            return value.as_boolean().value_or(false)
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function json_has_field(fields: map<string, json_value>, name: string) -> boolean {
+    match fields.get_value(name) {
+        ok(_) => {
+            return true
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+function json_field_objects(fields: map<string, json_value>, name: string) -> list<map<string, json_value>> {
+    let mutable result: list<map<string, json_value>> = []
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_list() {
+                ok(entries) => {
+                    for entry in entries {
+                        match entry.as_map() {
+                            ok(item) => {
+                                result.append(item)
+                            }
+                            error(_) => {}
+                        }
+                    }
+                }
+                error(_) => {}
+            }
+        }
+        error(_) => {}
+    }
+    return result
+}
+
 function json_version(text: string) -> string {
     match json.decode(text.trim_whitespace()) {
         ok(value) => {
@@ -811,6 +867,70 @@ function main() -> integer {
     }
     let normalized_shell = run_identity(["user", "create", "alice", "--shell", "/usr/bin/zsh"])
     failures = failures + check(exit_code_of(normalized_shell) == 0 and output_of(normalized_shell).trim_whitespace() == "useradd --create-home --shell /usr/bin/zsh alice", "normalized shell accepted")
+
+    let man_text = filesystem.read_file(root_path() / "debian" / "identity.1").value_or("").replace("\\-", "-")
+    failures = failures + check(man_text.contains("identity 0.2.0"), "man page carries the version")
+    let common_option_names: list<string> = ["apply", "dry-run", "json"]
+    let common_option_flags: list<string> = ["--apply", "--dry-run", "--json", "--help", "--"]
+    for option_flag in common_option_flags {
+        failures = failures + check(man_text.contains(option_flag), "man page documents {option_flag}")
+    }
+    let empty_filter = run_identity(["describe", ""])
+    failures = failures + check(exit_code_of(empty_filter) == 0 and output_of(empty_filter) == output_of(catalogue), "describe empty filter lists the catalogue")
+    match json.decode(catalogue_text.trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    failures = failures + check(json_field_integer(fields, "schema_version") == 1, "describe schema version")
+                    failures = failures + check(json_field_text(fields, "program") == "identity", "describe schema program")
+                    failures = failures + check(json_field_text(fields, "version") == described_version, "describe schema version matches version")
+                    let described_commands = json_field_objects(fields, "commands")
+                    failures = failures + check(described_commands.length() == 10, "describe lists every command")
+                    for entry in described_commands {
+                        let command_name = json_field_text(entry, "name")
+                        let description = json_field_text(entry, "description")
+                        let options = json_field_objects(entry, "options")
+                        let positionals = json_field_objects(entry, "positionals")
+                        failures = failures + check(command_name != "" and description != "" and json_has_field(entry, "planned"), "describe entry fields {command_name}")
+                        failures = failures + check(man_text.contains(command_name), "man page lists {command_name}")
+                        failures = failures + check(output_of(help).contains(description), "usage lists {command_name}")
+                        let command_index = description.index_of(command_name).value_or(-1)
+                        let mutable help_arguments: list<string> = []
+                        for part in command_name.split(" ") {
+                            help_arguments.append(part)
+                        }
+                        help_arguments.append("--help")
+                        let command_help = run_identity(help_arguments)
+                        failures = failures + check(exit_code_of(command_help) == 0 and output_of(command_help).contains(description), "generated help for {command_name}")
+                        for option_entry in options {
+                            let option_name = json_field_text(option_entry, "name")
+                            let option_index = description.index_of("--{option_name}").value_or(-1)
+                            failures = failures + check(json_has_field(option_entry, "kind") and json_has_field(option_entry, "required") and json_has_field(option_entry, "allowed") and not json_field_boolean(option_entry, "positional"), "describe option schema {command_name} {option_name}")
+                            failures = failures + check(output_of(command_help).contains("--{option_name}"), "help lists option {command_name} --{option_name}")
+                            failures = failures + check(man_text.contains("--{option_name}"), "man page lists option {command_name} --{option_name}")
+                            if common_option_names.contains(option_name) {
+                                failures = failures + check(option_index >= 0 and option_index < command_index, "global option first {command_name} --{option_name}")
+                            } else {
+                                failures = failures + check(option_index > command_index, "specific option last {command_name} --{option_name}")
+                            }
+                        }
+                        for positional_entry in positionals {
+                            let positional_name = json_field_text(positional_entry, "name")
+                            failures = failures + check(json_has_field(positional_entry, "kind") and json_has_field(positional_entry, "required") and json_field_boolean(positional_entry, "positional"), "describe positional schema {command_name} {positional_name}")
+                            failures = failures + check(output_of(command_help).contains(positional_name), "help lists positional {command_name} {positional_name}")
+                            failures = failures + check(description.contains(positional_name.uppercased()), "synopsis lists positional {command_name} {positional_name}")
+                        }
+                    }
+                }
+                error(_) => {
+                    failures = failures + check(false, "describe schema object")
+                }
+            }
+        }
+        error(_) => {
+            failures = failures + check(false, "describe schema decode")
+        }
+    }
     if failures == 0 {
         io.write_standard_output_line("PASS tests")
         return 0
