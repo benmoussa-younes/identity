@@ -20,7 +20,7 @@ public record DescribeDocument {
 }
 
 public function version() -> string {
-    return "0.3.0"
+    return "0.3.1"
 }
 
 record Entry {

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1](https://github.com/benmoussa-younes/identity/compare/0.3.0...0.3.1) - 2026-12-19
+
+### Changed
+
+- `user list --json` and `group list --json` encode one entry at a time,
+  reducing 100k-entry peak memory from about 300 MiB to 164 MiB for users and
+  from 249 MiB to 127 MiB for groups.
+
+### Fixed
+
+- `policy apply` skips the `pgrep` precheck for a user created earlier in the
+  same policy, so a create-then-delete policy runs.
+- `user create --apply --groups` and `policy apply` precheck group membership
+  existence before `useradd` runs; `permission set --apply` prechecks path
+  existence and a named owner or group.
+- Validation refuses a colon in a user comment and out-of-range numeric
+  principals; the NSS inventory refuses negative uid and gid values.
+- The Debian package installs the Debian changelog as `changelog.gz` instead of
+  the Markdown `CHANGELOG.md`, passing `lintian --fail-on error,warning`.
+
+### Security
+
+- `permission set --apply` refuses a symbolic-link path and `SECURITY.md`
+  documents the trusted-path boundary for permission targets.
+
 ## [0.3.0](https://github.com/benmoussa-younes/identity/compare/0.2.0...0.3.0) - 2026-12-19
 
 ### Added
@@ -238,4 +263,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A failed check reports the standard output when the standard error is empty,
   so a `reuse` or `mdformat` failure names its cause.
 
-[unreleased]: https://github.com/benmoussa-younes/identity/compare/0.3.0...HEAD
+[unreleased]: https://github.com/benmoussa-younes/identity/compare/0.3.1...HEAD

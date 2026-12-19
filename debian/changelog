@@ -1,3 +1,12 @@
+identity (0.3.1) unstable; urgency=medium
+
+  * Fix the policy precheck for a user created and deleted in one policy.
+  * Harden validation and prechecks; refuse symlink permission paths.
+  * Stream inventory JSON entries to lower memory.
+  * Package the Debian changelog under its own name so lintian passes.
+
+ -- Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>  Sat, 19 Dec 2026 19:20:00 +0000
+
 identity (0.3.0) UNRELEASED; urgency=medium
 
   * Package the .scs tree, the full command surface and the man page.

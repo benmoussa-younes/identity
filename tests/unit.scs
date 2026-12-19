@@ -643,7 +643,7 @@ function main() -> integer {
     let version = run_identity(["version"])
     failures = failures + check(exit_code_of(run_identity(["user", "create", "alice\n"])) == 2, "user name refuses a trailing newline")
     failures = failures + check(exit_code_of(run_identity(["group", "create", "dev\n"])) == 2, "group name refuses a trailing newline")
-    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.3.0", "version")
+    failures = failures + check(exit_code_of(version) == 0 and output_of(version).trim_whitespace() == "identity 0.3.1", "version")
     let described_version = json_version(output_of(run_identity(["describe"])))
     let reported_version = json_version(output_of(run_identity(["version", "--json"])))
     failures = failures + check(described_version != "" and described_version == reported_version, "describe reports the version")
@@ -656,7 +656,7 @@ function main() -> integer {
             match value.as_map() {
                 ok(fields) => {
                     failures = failures + check(json_field_text(fields, "program") == "identity", "version json program")
-                    failures = failures + check(json_field_text(fields, "version") == "0.3.0", "version json version")
+                    failures = failures + check(json_field_text(fields, "version") == "0.3.1", "version json version")
                 }
                 error(_) => {
                     failures = failures + check(false, "version json object")
@@ -825,9 +825,9 @@ function main() -> integer {
     let help_alias = run_identity(["help"])
     failures = failures + check(exit_code_of(help_alias) == 0 and output_of(help_alias) == output_of(help), "entry help alias matches --help")
     let version_flag = run_identity(["--version"])
-    failures = failures + check(exit_code_of(version_flag) == 0 and output_of(version_flag).trim_whitespace() == "identity 0.3.0", "entry --version alias")
+    failures = failures + check(exit_code_of(version_flag) == 0 and output_of(version_flag).trim_whitespace() == "identity 0.3.1", "entry --version alias")
     let version_flag_machine = run_identity(["--version", "--json"])
-    failures = failures + check(exit_code_of(version_flag_machine) == 0 and output_of(version_flag_machine).contains("\"version\":\"0.3.0\""), "entry --version --json alias")
+    failures = failures + check(exit_code_of(version_flag_machine) == 0 and output_of(version_flag_machine).contains("\"version\":\"0.3.1\""), "entry --version --json alias")
     let version_flag_help = run_identity(["--version", "--help"])
     failures = failures + check(exit_code_of(version_flag_help) == 0 and output_of(version_flag_help).contains("identity [--json] version") and output_of(version_flag_help).contains("Options:"), "entry --version --help alias")
     failures = failures + check(exit_code_of(run_identity(["--version", "extra"])) == 2, "entry --version extra argument rejected")
@@ -978,12 +978,12 @@ function main() -> integer {
     let early_mixed = run_identity(["--json", "--dry-run", "group", "add", "alice", "developers"])
     failures = failures + check(exit_code_of(early_mixed) == 0 and output_of(early_mixed).contains("\"-a\"") and output_of(early_mixed).contains("\"alice\""), "global options combine before command")
     let early_version = run_identity(["--json", "version"])
-    failures = failures + check(exit_code_of(early_version) == 0 and output_of(early_version).contains("\"version\":\"0.3.0\""), "global json before version")
+    failures = failures + check(exit_code_of(early_version) == 0 and output_of(early_version).contains("\"version\":\"0.3.1\""), "global json before version")
     let early_version_flag = run_identity(["--json", "--version"])
-    failures = failures + check(exit_code_of(early_version_flag) == 0 and output_of(early_version_flag).contains("\"version\":\"0.3.0\""), "global json before --version")
+    failures = failures + check(exit_code_of(early_version_flag) == 0 and output_of(early_version_flag).contains("\"version\":\"0.3.1\""), "global json before --version")
     failures = failures + check(exit_code_of(run_identity(["--json"])) == 2, "entry global option without command")
     let entry_terminator = run_identity(["--", "version"])
-    failures = failures + check(exit_code_of(entry_terminator) == 0 and output_of(entry_terminator).trim_whitespace() == "identity 0.3.0", "entry terminator before command")
+    failures = failures + check(exit_code_of(entry_terminator) == 0 and output_of(entry_terminator).trim_whitespace() == "identity 0.3.1", "entry terminator before command")
     let terminator_option = run_identity(["--", "user", "create", "alice", "--json"])
     failures = failures + check(exit_code_of(terminator_option) == 2 and error_of(terminator_option).contains("unexpected positional argument"), "entry terminator keeps command options positional")
     let terminator_version_option = run_identity(["--", "version", "--json"])
@@ -1141,7 +1141,7 @@ function main() -> integer {
     failures = failures + check(exit_code_of(normalized_shell) == 0 and output_of(normalized_shell).trim_whitespace() == "useradd --create-home --shell /usr/bin/zsh alice", "normalized shell accepted")
 
     let man_text = filesystem.read_file(root_path() / "debian" / "identity.1").value_or("").replace("\\-", "-")
-    failures = failures + check(man_text.contains("identity 0.3.0"), "man page carries the version")
+    failures = failures + check(man_text.contains("identity 0.3.1"), "man page carries the version")
     let common_option_names: list<string> = ["apply", "dry-run", "json"]
     let common_option_flags: list<string> = ["--apply", "--dry-run", "--json", "--help", "--"]
     for option_flag in common_option_flags {
