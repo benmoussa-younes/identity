@@ -6,6 +6,28 @@ import "./group.scs" as group
 import "./permission.scs" as permission
 import "./user.scs" as user
 
+public record PolicyFailure {
+    code: string,
+    field: string,
+    message: string
+}
+
+function invalid_value(field: string, message: string) -> PolicyFailure {
+    return PolicyFailure(code = "invalid_value", field = field, message = message)
+}
+
+function invalid_policy(field: string, message: string) -> PolicyFailure {
+    return PolicyFailure(code = "invalid_policy", field = field, message = message)
+}
+
+function missing_field(field: string, message: string) -> PolicyFailure {
+    return PolicyFailure(code = "missing_field", field = field, message = message)
+}
+
+function missing_option(field: string, message: string) -> PolicyFailure {
+    return PolicyFailure(code = "missing_option", field = field, message = message)
+}
+
 function row(program: string, arguments: list<string>) -> list<string> {
     let mutable result: list<string> = [program]
     for argument in arguments {
@@ -14,9 +36,9 @@ function row(program: string, arguments: list<string>) -> list<string> {
     return result
 }
 
-function required_text(fields: map<string, json_value>, name: string) -> result<string, string> {
+function required_text(fields: map<string, json_value>, name: string) -> result<string, PolicyFailure> {
     if not fields.contains_key(name) {
-        return error("missing field {name}")
+        return error(missing_field(field = name, message = "missing field {name}"))
     }
     match fields.get_value(name) {
         ok(value) => {
@@ -25,17 +47,17 @@ function required_text(fields: map<string, json_value>, name: string) -> result<
                     return ok(text)
                 }
                 error(_) => {
-                    return error("field {name} must be a string")
+                    return error(invalid_policy(field = name, message = "field {name} must be a string"))
                 }
             }
         }
         error(_) => {
-            return error("missing field {name}")
+            return error(missing_field(field = name, message = "missing field {name}"))
         }
     }
 }
 
-function optional_text(fields: map<string, json_value>, name: string) -> result<option<string>, string> {
+function optional_text(fields: map<string, json_value>, name: string) -> result<option<string>, PolicyFailure> {
     if not fields.contains_key(name) {
         return ok(none)
     }
@@ -46,7 +68,7 @@ function optional_text(fields: map<string, json_value>, name: string) -> result<
                     return ok(some(text))
                 }
                 error(_) => {
-                    return error("field {name} must be a string")
+                    return error(invalid_policy(field = name, message = "field {name} must be a string"))
                 }
             }
         }
@@ -56,7 +78,7 @@ function optional_text(fields: map<string, json_value>, name: string) -> result<
     }
 }
 
-function optional_boolean(fields: map<string, json_value>, name: string) -> result<boolean, string> {
+function optional_boolean(fields: map<string, json_value>, name: string) -> result<boolean, PolicyFailure> {
     if not fields.contains_key(name) {
         return ok(false)
     }
@@ -67,7 +89,7 @@ function optional_boolean(fields: map<string, json_value>, name: string) -> resu
                     return ok(flag)
                 }
                 error(_) => {
-                    return error("field {name} must be a boolean")
+                    return error(invalid_policy(field = name, message = "field {name} must be a boolean"))
                 }
             }
         }
@@ -77,7 +99,7 @@ function optional_boolean(fields: map<string, json_value>, name: string) -> resu
     }
 }
 
-function text_list(fields: map<string, json_value>, name: string) -> result<list<string>, string> {
+function text_list(fields: map<string, json_value>, name: string) -> result<list<string>, PolicyFailure> {
     if not fields.contains_key(name) {
         return ok([])
     }
@@ -92,14 +114,14 @@ function text_list(fields: map<string, json_value>, name: string) -> result<list
                                 texts.append(text)
                             }
                             error(_) => {
-                                return error("field {name} must be a list of strings")
+                                return error(invalid_policy(field = name, message = "field {name} must be a list of strings"))
                             }
                         }
                     }
                     return ok(texts)
                 }
                 error(_) => {
-                    return error("field {name} must be a list of strings")
+                    return error(invalid_policy(field = name, message = "field {name} must be a list of strings"))
                 }
             }
         }
@@ -109,17 +131,17 @@ function text_list(fields: map<string, json_value>, name: string) -> result<list
     }
 }
 
-function parse_user_create(fields: map<string, json_value>) -> result<list<list<string>>, string> {
+function parse_user_create(fields: map<string, json_value>) -> result<list<list<string>>, PolicyFailure> {
     let name = match required_text(fields = fields, name = "name") {
         ok(value) => {
             value
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     if not user.name_valid(name) {
-        return error("invalid user name")
+        return error(invalid_value(field = "name", message = "invalid user name"))
     }
     let mutable shell_text = "/bin/bash"
     match optional_text(fields = fields, name = "shell") {
@@ -127,57 +149,57 @@ function parse_user_create(fields: map<string, json_value>) -> result<list<list<
             match value {
                 some(text) => {
                     if not user.shell_valid(text) {
-                        return error("invalid shell path")
+                        return error(invalid_value(field = "shell", message = "invalid shell path"))
                     }
                     shell_text = text
                 }
                 none => {}
             }
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     let groups = match text_list(fields = fields, name = "groups") {
         ok(values) => {
             values
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     for member in groups {
         if not group.existing_name_valid(member) {
-            return error("invalid group name")
+            return error(invalid_value(field = "groups", message = "invalid group name"))
         }
     }
     return ok([row("useradd", user.creation_arguments(name = name, shell = shell_text, groups = groups))])
 }
 
-function parse_user_modify(fields: map<string, json_value>) -> result<list<list<string>>, string> {
+function parse_user_modify(fields: map<string, json_value>) -> result<list<list<string>>, PolicyFailure> {
     let name = match required_text(fields = fields, name = "name") {
         ok(value) => {
             value
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     if not user.existing_name_valid(name) {
-        return error("invalid user name")
+        return error(invalid_value(field = "name", message = "invalid user name"))
     }
     let shell_option = match optional_text(fields = fields, name = "shell") {
         ok(value) => {
             value
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     match shell_option {
         some(value) => {
             if not user.shell_valid(value) {
-                return error("invalid shell path")
+                return error(invalid_value(field = "shell", message = "invalid shell path"))
             }
         }
         none => {}
@@ -186,14 +208,14 @@ function parse_user_modify(fields: map<string, json_value>) -> result<list<list<
         ok(value) => {
             value
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     match comment_option {
         some(value) => {
             if not user.comment_valid(value) {
-                return error("invalid comment")
+                return error(invalid_value(field = "comment", message = "invalid comment"))
             }
         }
         none => {}
@@ -202,48 +224,48 @@ function parse_user_modify(fields: map<string, json_value>) -> result<list<list<
         ok(value) => {
             value
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     match home_option {
         some(value) => {
             if not user.path_valid(value) {
-                return error("invalid home path")
+                return error(invalid_value(field = "home", message = "invalid home path"))
             }
         }
         none => {}
     }
     if not fields.contains_key("shell") and not fields.contains_key("comment") and not fields.contains_key("home") {
-        return error("user modify needs at least one change option")
+        return error(missing_option(field = "options", message = "user modify needs at least one change option"))
     }
     return ok([row("usermod", user.modification_arguments(name = name, shell = shell_option, comment = comment_option, home = home_option))])
 }
 
-function parse_permission_set(fields: map<string, json_value>) -> result<list<list<string>>, string> {
+function parse_permission_set(fields: map<string, json_value>) -> result<list<list<string>>, PolicyFailure> {
     let path_text = match required_text(fields = fields, name = "path") {
         ok(value) => {
             value
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     if not permission.path_valid(path_text) {
-        return error("invalid path")
+        return error(invalid_value(field = "path", message = "invalid path"))
     }
     let mode_option = match optional_text(fields = fields, name = "mode") {
         ok(value) => {
             value
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     match mode_option {
         some(value) => {
             if not permission.mode_valid(value) {
-                return error("invalid mode")
+                return error(invalid_value(field = "mode", message = "invalid mode"))
             }
         }
         none => {}
@@ -252,14 +274,14 @@ function parse_permission_set(fields: map<string, json_value>) -> result<list<li
         ok(value) => {
             value
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     match owner_option {
         some(value) => {
             if not permission.principal_valid(value) {
-                return error("invalid owner")
+                return error(invalid_value(field = "owner", message = "invalid owner"))
             }
         }
         none => {}
@@ -268,20 +290,20 @@ function parse_permission_set(fields: map<string, json_value>) -> result<list<li
         ok(value) => {
             value
         }
-        error(message) => {
-            return error(message)
+        error(failure) => {
+            return error(failure)
         }
     }
     match group_option {
         some(value) => {
             if not permission.principal_valid(value) {
-                return error("invalid group")
+                return error(invalid_value(field = "group", message = "invalid group"))
             }
         }
         none => {}
     }
     if not fields.contains_key("mode") and not fields.contains_key("owner") and not fields.contains_key("group") {
-        return error("permission set needs at least one of --mode, --owner or --group")
+        return error(missing_option(field = "options", message = "permission set needs at least one of --mode, --owner or --group"))
     }
     return ok(permission.plans(path_value = path_text, mode = mode_option, owner = owner_option, group_name = group_option))
 }
@@ -324,23 +346,23 @@ function known_kind(kind: string) -> boolean {
     return kind == "permission set"
 }
 
-function parse_action(value: json_value) -> result<list<list<string>>, string> {
+function parse_action(value: json_value) -> result<list<list<string>>, PolicyFailure> {
     match value.as_map() {
         ok(fields) => {
             let kind = match required_text(fields = fields, name = "kind") {
                 ok(text) => {
                     text
                 }
-                error(message) => {
-                    return error(message)
+                error(failure) => {
+                    return error(failure)
                 }
             }
             if not known_kind(kind) {
-                return error("unknown action kind")
+                return error(invalid_policy(field = "kind", message = "unknown action kind"))
             }
             for field in fields.keys() {
                 if not field_allowed(kind = kind, field = field) {
-                    return error("unknown field in action")
+                    return error(invalid_policy(field = "actions", message = "unknown field in action"))
                 }
             }
             if kind == "group create" {
@@ -348,12 +370,12 @@ function parse_action(value: json_value) -> result<list<list<string>>, string> {
                     ok(text) => {
                         text
                     }
-                    error(message) => {
-                        return error(message)
+                    error(failure) => {
+                        return error(failure)
                     }
                 }
                 if not group.name_valid(name) {
-                    return error("invalid group name")
+                    return error(invalid_value(field = "name", message = "invalid group name"))
                 }
                 return ok([row("groupadd", group.creation_arguments(name))])
             }
@@ -362,12 +384,12 @@ function parse_action(value: json_value) -> result<list<list<string>>, string> {
                     ok(text) => {
                         text
                     }
-                    error(message) => {
-                        return error(message)
+                    error(failure) => {
+                        return error(failure)
                     }
                 }
                 if not group.existing_name_valid(name) {
-                    return error("invalid group name")
+                    return error(invalid_value(field = "name", message = "invalid group name"))
                 }
                 return ok([row("groupdel", group.deletion_arguments(name))])
             }
@@ -376,23 +398,23 @@ function parse_action(value: json_value) -> result<list<list<string>>, string> {
                     ok(text) => {
                         text
                     }
-                    error(message) => {
-                        return error(message)
+                    error(failure) => {
+                        return error(failure)
                     }
                 }
                 let group_name = match required_text(fields = fields, name = "group") {
                     ok(text) => {
                         text
                     }
-                    error(message) => {
-                        return error(message)
+                    error(failure) => {
+                        return error(failure)
                     }
                 }
                 if not user.existing_name_valid(user_name) {
-                    return error("invalid user name")
+                    return error(invalid_value(field = "user", message = "invalid user name"))
                 }
                 if not group.existing_name_valid(group_name) {
-                    return error("invalid group name")
+                    return error(invalid_value(field = "group", message = "invalid group name"))
                 }
                 if kind == "group add" {
                     return ok([row("gpasswd", group.addition_arguments(user_name = user_name, group_name = group_name))])
@@ -410,12 +432,12 @@ function parse_action(value: json_value) -> result<list<list<string>>, string> {
                     ok(text) => {
                         text
                     }
-                    error(message) => {
-                        return error(message)
+                    error(failure) => {
+                        return error(failure)
                     }
                 }
                 if not user.existing_name_valid(name) {
-                    return error("invalid user name")
+                    return error(invalid_value(field = "name", message = "invalid user name"))
                 }
                 let mutable flag = "--lock"
                 if kind == "user unlock" {
@@ -428,52 +450,52 @@ function parse_action(value: json_value) -> result<list<list<string>>, string> {
                     ok(text) => {
                         text
                     }
-                    error(message) => {
-                        return error(message)
+                    error(failure) => {
+                        return error(failure)
                     }
                 }
                 if not user.existing_name_valid(name) {
-                    return error("invalid user name")
+                    return error(invalid_value(field = "name", message = "invalid user name"))
                 }
                 let purge_home = match optional_boolean(fields = fields, name = "purge_home") {
                     ok(flag) => {
                         flag
                     }
-                    error(message) => {
-                        return error(message)
+                    error(failure) => {
+                        return error(failure)
                     }
                 }
                 let confirmed = match optional_boolean(fields = fields, name = "confirm") {
                     ok(flag) => {
                         flag
                     }
-                    error(message) => {
-                        return error(message)
+                    error(failure) => {
+                        return error(failure)
                     }
                 }
                 if purge_home and not confirmed {
-                    return error("user delete --purge-home needs confirm")
+                    return error(PolicyFailure(code = "confirmation_required", field = "confirm", message = "user delete --purge-home needs confirm"))
                 }
                 return ok([row("userdel", user.deletion_arguments(name = name, purge_home = purge_home))])
             }
             if kind == "permission set" {
                 return parse_permission_set(fields = fields)
             }
-            return error("unknown action kind")
+            return error(invalid_policy(field = "kind", message = "unknown action kind"))
         }
         error(_) => {
-            return error("each action must be an object")
+            return error(invalid_policy(field = "actions", message = "each action must be an object"))
         }
     }
 }
 
-public function plans_from_text(text: string) -> result<list<list<string>>, string> {
+public function plans_from_text(text: string) -> result<list<list<string>>, PolicyFailure> {
     match json.decode(text) {
         ok(document) => {
             match document.as_map() {
                 ok(fields) => {
                     if not fields.contains_key("schema_version") {
-                        return error("missing field schema_version")
+                        return error(missing_field(field = "schema_version", message = "missing field schema_version"))
                     }
                     let version = match fields.get_value("schema_version") {
                         ok(value) => {
@@ -484,10 +506,10 @@ public function plans_from_text(text: string) -> result<list<list<string>>, stri
                         }
                     }
                     if version != 1 {
-                        return error("policy schema_version must be 1")
+                        return error(invalid_policy(field = "schema_version", message = "policy schema_version must be 1"))
                     }
                     if not fields.contains_key("actions") {
-                        return error("missing field actions")
+                        return error(missing_field(field = "actions", message = "missing field actions"))
                     }
                     let actions = match fields.get_value("actions") {
                         ok(value) => {
@@ -496,12 +518,12 @@ public function plans_from_text(text: string) -> result<list<list<string>>, stri
                                     items
                                 }
                                 error(_) => {
-                                    return error("field actions must be a list")
+                                    return error(invalid_policy(field = "actions", message = "field actions must be a list"))
                                 }
                             }
                         }
                         error(_) => {
-                            return error("missing field actions")
+                            return error(missing_field(field = "actions", message = "missing field actions"))
                         }
                     }
                     let mutable plans: list<list<string>> = []
@@ -513,8 +535,8 @@ public function plans_from_text(text: string) -> result<list<list<string>>, stri
                                     plans.append(entry)
                                 }
                             }
-                            error(message) => {
-                                return error("policy action {index}: {message}")
+                            error(failure) => {
+                                return error(PolicyFailure(code = failure.code, field = failure.field, message = "policy action {index}: {failure.message}"))
                             }
                         }
                         index = index + 1
@@ -522,12 +544,12 @@ public function plans_from_text(text: string) -> result<list<list<string>>, stri
                     return ok(plans)
                 }
                 error(_) => {
-                    return error("policy document must be an object")
+                    return error(invalid_policy(field = "file", message = "policy document must be an object"))
                 }
             }
         }
         error(_) => {
-            return error("policy file is not valid JSON")
+            return error(invalid_policy(field = "file", message = "policy file is not valid JSON"))
         }
     }
 }

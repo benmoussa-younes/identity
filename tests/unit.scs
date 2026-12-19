@@ -306,6 +306,46 @@ function json_field_objects(fields: map<string, json_value>, name: string) -> li
     return result
 }
 
+function json_field_map(fields: map<string, json_value>, name: string) -> map<string, json_value> {
+    let mutable result: map<string, json_value> = {}
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_map() {
+                ok(item) => {
+                    result = item
+                }
+                error(_) => {}
+            }
+        }
+        error(_) => {}
+    }
+    return result
+}
+
+function check_error_document(name: string, result: map<string, json_value>, code: string, field: string, message: string) -> integer {
+    let mutable failures = 0
+    failures = failures + check(exit_code_of(result) == 2 and output_of(result) == "", "{name} exit and stdout")
+    match json.decode(error_of(result).trim_whitespace()) {
+        ok(value) => {
+            match value.as_map() {
+                ok(fields) => {
+                    let error_fields = json_field_map(fields, "error")
+                    failures = failures + check(json_field_text(error_fields, "code") == code, "{name} code")
+                    failures = failures + check(json_field_text(error_fields, "field") == field, "{name} field")
+                    failures = failures + check(json_field_text(error_fields, "message") == message, "{name} message")
+                }
+                error(_) => {
+                    failures = failures + check(false, "{name} error object")
+                }
+            }
+        }
+        error(_) => {
+            failures = failures + check(false, "{name} error decode")
+        }
+    }
+    return failures
+}
+
 function json_version(text: string) -> string {
     match json.decode(text.trim_whitespace()) {
         ok(value) => {
@@ -478,11 +518,50 @@ function check_policy_cases() -> integer {
             filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user delete","name":"alice","purge_home":true}]}""", purge_file).ignore_error()
             let purge_plan = run_identity(["policy", "plan", purge_file.to_string()])
             failures = failures + check(exit_code_of(purge_plan) == 2 and error_of(purge_plan).contains("needs confirm"), "policy purge home needs confirm")
+            failures = failures + check_error_document("policy purge home refusal", run_identity(["policy", "plan", purge_file.to_string(), "--json"]), "confirmation_required", "confirm", "policy action 0: user delete --purge-home needs confirm")
             let escape_file = directory / "escape.json"
             let escape_text = r"""{"schema_version":1,"actions":[{"kind":"\u001bevil"}]}"""
             filesystem.write_file_overwrite(escape_text, escape_file).ignore_error()
             let escape = run_identity(["policy", "plan", escape_file.to_string()])
             failures = failures + check(exit_code_of(escape) == 2 and error_of(escape).contains("unknown action kind") and not error_of(escape).contains(control_character()), "policy sanitizes unknown action kind")
+            failures = failures + check_error_document("policy malformed json", run_identity(["policy", "plan", malformed_file.to_string(), "--json"]), "invalid_policy", "file", "policy file is not valid JSON")
+            failures = failures + check_error_document("policy schema", run_identity(["policy", "plan", version_file.to_string(), "--json"]), "invalid_policy", "schema_version", "policy schema_version must be 1")
+            failures = failures + check_error_document("policy action kind", run_identity(["policy", "plan", unknown_file.to_string(), "--json"]), "invalid_policy", "kind", "policy action 0: unknown action kind")
+            failures = failures + check_error_document("policy missing field", run_identity(["policy", "plan", missing_field_file.to_string(), "--json"]), "missing_field", "name", "policy action 0: missing field name")
+            failures = failures + check_error_document("policy action name", run_identity(["policy", "plan", invalid_name_file.to_string(), "--json"]), "invalid_value", "name", "policy action 0: invalid user name")
+            failures = failures + check_error_document("policy action mode", run_identity(["policy", "plan", invalid_mode_file.to_string(), "--json"]), "invalid_value", "mode", "policy action 0: invalid mode")
+            failures = failures + check_error_document("policy unknown field", run_identity(["policy", "plan", unknown_field_file.to_string(), "--json"]), "invalid_policy", "actions", "policy action 0: unknown field in action")
+            failures = failures + check_error_document("policy action owner", run_identity(["policy", "plan", bad_owner_file.to_string(), "--json"]), "invalid_value", "owner", "policy action 0: invalid owner")
+            failures = failures + check_error_document("policy action group", run_identity(["policy", "plan", bad_group_file.to_string(), "--json"]), "invalid_value", "group", "policy action 0: invalid group")
+            failures = failures + check_error_document("policy action path", run_identity(["policy", "plan", bad_path_file.to_string(), "--json"]), "invalid_value", "path", "policy action 0: invalid path")
+            failures = failures + check_error_document("policy relative file", run_identity(["policy", "plan", "relative.json", "--json"]), "invalid_value", "path", "invalid path")
+            let huge_text = match "a".repeat(1048577) {
+                ok(value) => {
+                    value
+                }
+                error(_) => {
+                    ""
+                }
+            }
+            let huge_file = directory / "huge.json"
+            filesystem.write_file_overwrite(huge_text, huge_file).ignore_error()
+            let huge = run_identity(["policy", "plan", huge_file.to_string(), "--json"])
+            failures = failures + check(huge_text.length() == 1048577, "policy huge fixture size")
+            failures = failures + check_error_document("policy refuses a file over 1 MiB", huge, "unreadable_file", "file", "cannot read policy file or file is too large")
+            let missing_state = run_identity(["policy", "rollback", "/tmp/missing-identity-state.json", "--json"])
+            failures = failures + check_error_document("rollback refuses a missing state", missing_state, "unreadable_file", "file", "cannot read state file or file is too large")
+            let incomplete_state_file = directory / "incomplete-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":false,"steps":[]}""", incomplete_state_file).ignore_error()
+            let incomplete_state = run_identity(["policy", "rollback", incomplete_state_file.to_string(), "--json"])
+            failures = failures + check_error_document("rollback refuses an incomplete state", incomplete_state, "incomplete_state", "complete", "state file is incomplete")
+            let irreversible_state_file = directory / "irreversible-state.json"
+            filesystem.write_file_overwrite(r"""{"schema_version":1,"complete":true,"steps":[{"forward_program":"userdel","forward_arguments":["alice"],"inverse_program":"","inverse_arguments":[],"irreversible":true}]}""", irreversible_state_file).ignore_error()
+            let irreversible_state = run_identity(["policy", "rollback", irreversible_state_file.to_string(), "--json"])
+            failures = failures + check_error_document("rollback refuses an irreversible state", irreversible_state, "irreversible_state", "irreversible", "state step 0 is irreversible: userdel")
+            let malformed_state_file = directory / "malformed-state.json"
+            filesystem.write_file_overwrite("\{", malformed_state_file).ignore_error()
+            let malformed_state = run_identity(["policy", "rollback", malformed_state_file.to_string(), "--json"])
+            failures = failures + check_error_document("rollback refuses malformed state", malformed_state, "invalid_state", "file", "state file is not valid JSON")
             filesystem.remove_directory_tree(directory).ignore_error()
             return failures
         }
@@ -499,15 +578,22 @@ function main() -> integer {
     failures = failures + check(exit_code_of(run_identity(["user", "../../modules/cli"])) == 2, "traversal verb rejected")
     failures = failures + check(check_symlinked_entry() == 0, "symlinked entry")
     failures = failures + check(check_escaping_command() == 0, "escaping command symlink")
-    failures = failures + check(effects_programs("scripts/commands/user/create.scs").join(",") == "", "effects user create")
-    failures = failures + check(effects_programs("scripts/commands/user/delete.scs").join(",") == "", "effects user delete")
-    failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "", "effects group create")
-    failures = failures + check(effects_programs("scripts/commands/group/add.scs").join(",") == "", "effects group add")
-    failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "", "effects group delete")
-    failures = failures + check(effects_programs("scripts/commands/user/modify.scs").join(",") == "", "effects user modify")
-    failures = failures + check(effects_programs("scripts/commands/user/lock.scs").join(",") == "", "effects user lock")
-    failures = failures + check(effects_programs("scripts/commands/user/unlock.scs").join(",") == "", "effects user unlock")
-    failures = failures + check(effects_programs("scripts/commands/group/remove.scs").join(",") == "", "effects group remove")
+    failures = failures + check(effects_programs("scripts/commands/user/create.scs").join(",") == "getent,useradd", "effects user create")
+    failures = failures + check(effects_programs("scripts/commands/user/delete.scs").join(",") == "getent,pgrep,userdel", "effects user delete")
+    failures = failures + check(effects_programs("scripts/commands/group/create.scs").join(",") == "getent,groupadd", "effects group create")
+    failures = failures + check(effects_programs("scripts/commands/group/add.scs").join(",") == "getent,gpasswd", "effects group add")
+    failures = failures + check(effects_programs("scripts/commands/group/delete.scs").join(",") == "getent,groupdel", "effects group delete")
+    failures = failures + check(effects_programs("scripts/commands/user/modify.scs").join(",") == "getent,usermod", "effects user modify")
+    failures = failures + check(effects_programs("scripts/commands/user/lock.scs").join(",") == "getent,usermod", "effects user lock")
+    failures = failures + check(effects_programs("scripts/commands/user/unlock.scs").join(",") == "getent,usermod", "effects user unlock")
+    failures = failures + check(effects_programs("scripts/commands/group/remove.scs").join(",") == "getent,gpasswd", "effects group remove")
+    failures = failures + check(effects_programs("scripts/commands/user/list.scs").join(",") == "getent", "effects user list")
+    failures = failures + check(effects_programs("scripts/commands/user/show.scs").join(",") == "getent", "effects user show")
+    failures = failures + check(effects_programs("scripts/commands/group/list.scs").join(",") == "getent", "effects group list")
+    failures = failures + check(effects_programs("scripts/commands/group/show.scs").join(",") == "getent", "effects group show")
+    failures = failures + check(effects_programs("scripts/commands/permission/set.scs").join(",") == "chmod,chown", "effects permission set")
+    failures = failures + check(effects_programs("scripts/commands/policy/apply.scs").join(",") == "chmod,chown,getent,gpasswd,groupadd,groupdel,pgrep,useradd,userdel,usermod", "effects policy apply")
+    failures = failures + check(effects_programs("scripts/commands/policy/rollback.scs").join(",") == "gpasswd,groupdel,userdel", "effects policy rollback")
     failures = failures + check(command_line.trusted_location("/usr/sbin/useradd"), "trusted location /usr/sbin")
     failures = failures + check(command_line.trusted_location("/usr/bin/useradd"), "trusted location /usr/bin")
     failures = failures + check(command_line.trusted_location("/sbin/useradd"), "trusted location /sbin")
@@ -746,7 +832,7 @@ function main() -> integer {
     let catalogue_text = output_of(catalogue)
     failures = failures + check(catalogue_text.contains("\"schema_version\":1") and catalogue_text.contains("\"program\":\"identity\""), "describe schema header")
     failures = failures + check(not catalogue_text.trim_whitespace().contains("\n"), "describe is one line")
-    let command_names: list<string> = ["version", "describe", "user create", "user delete", "user list", "user lock", "user modify", "user show", "user unlock", "group create", "group add", "group delete", "group list", "group remove", "group show", "permission set", "policy plan", "policy apply"]
+    let command_names: list<string> = ["version", "describe", "user create", "user delete", "user list", "user lock", "user modify", "user show", "user unlock", "group create", "group add", "group delete", "group list", "group remove", "group show", "permission set", "policy plan", "policy apply", "policy rollback"]
     for command_name in command_names {
         failures = failures + check(catalogue_text.contains("\"name\":\"{command_name}\""), "describe lists {command_name}")
     }
@@ -967,6 +1053,22 @@ function main() -> integer {
     failures = failures + check(exit_code_of(permission_shell_path) == 2 and error_of(permission_shell_path).contains("invalid path"), "permission refuses a shell metacharacter path")
     let permission_dot_path = run_identity(["permission", "set", "/accounts/../etc", "--mode", "0644"])
     failures = failures + check(exit_code_of(permission_dot_path) == 2 and error_of(permission_dot_path).contains("invalid path"), "permission refuses dot-dot path")
+    failures = failures + check_error_document("refusal user name", run_identity(["user", "create", "Bad!", "--json"]), "invalid_value", "name", "invalid user name")
+    failures = failures + check_error_document("refusal group name", run_identity(["group", "create", "Bad!", "--json"]), "invalid_value", "name", "invalid group name")
+    failures = failures + check_error_document("refusal group add user", run_identity(["group", "add", "Bad!", "developers", "--json"]), "invalid_value", "user", "invalid user name")
+    failures = failures + check_error_document("refusal group add group", run_identity(["group", "add", "alice", "Bad!", "--json"]), "invalid_value", "group", "invalid group name")
+    failures = failures + check_error_document("refusal shell", run_identity(["user", "create", "alice", "--shell", "relative", "--json"]), "invalid_value", "shell", "invalid shell path")
+    failures = failures + check_error_document("refusal groups", run_identity(["user", "create", "alice", "--groups", "bad group", "--json"]), "invalid_value", "groups", "invalid group name")
+    failures = failures + check_error_document("refusal permission path", run_identity(["permission", "set", "relative", "--mode", "0644", "--json"]), "invalid_value", "path", "invalid path")
+    failures = failures + check_error_document("refusal mode", run_identity(["permission", "set", "/accounts/alice", "--mode", "75", "--json"]), "invalid_value", "mode", "invalid mode")
+    failures = failures + check_error_document("refusal owner", run_identity(["permission", "set", "/accounts/alice", "--owner", "Bad!", "--json"]), "invalid_value", "owner", "invalid owner")
+    failures = failures + check_error_document("refusal permission group", run_identity(["permission", "set", "/accounts/alice", "--group", "Bad!", "--json"]), "invalid_value", "group", "invalid group")
+    failures = failures + check_error_document("refusal permission options", run_identity(["permission", "set", "/accounts/alice", "--json"]), "missing_option", "options", "permission set needs at least one of --mode, --owner or --group")
+    failures = failures + check_error_document("refusal modify options", run_identity(["user", "modify", "alice", "--json"]), "missing_option", "options", "user modify needs at least one change option")
+    failures = failures + check_error_document("refusal modify shell", run_identity(["user", "modify", "alice", "--shell", "relative", "--json"]), "invalid_value", "shell", "invalid shell path")
+    failures = failures + check_error_document("refusal modify comment", run_identity(["user", "modify", "alice", "--comment", "bad" + control_character(), "--json"]), "invalid_value", "comment", "invalid comment")
+    failures = failures + check_error_document("refusal modify home", run_identity(["user", "modify", "alice", "--home", "relative", "--json"]), "invalid_value", "home", "invalid home path")
+    failures = failures + check_error_document("refusal purge confirm", run_identity(["user", "delete", "alice", "--purge-home", "--apply", "--json"]), "confirmation_required", "--confirm", "user delete --purge-home is irreversible and needs --confirm")
     failures = failures + check_policy_cases()
 
     let empty_group_cases: list<list<string>> = [
@@ -1020,6 +1122,13 @@ function main() -> integer {
     for option_flag in common_option_flags {
         failures = failures + check(man_text.contains(option_flag), "man page documents {option_flag}")
     }
+    failures = failures + check(man_text.contains("--state") and man_text.contains("policy rollback") and man_text.contains("incomplete"), "man page documents state and rollback")
+    let security_text = filesystem.read_file(root_path() / "SECURITY.md").value_or("")
+    failures = failures + check(security_text.contains("--state") and security_text.contains("policy rollback") and security_text.contains("irreversible"), "security policy documents state and rollback")
+    let readme_text = filesystem.read_file(root_path() / "README.md").value_or("")
+    failures = failures + check(readme_text.contains("--state") and readme_text.contains("policy rollback"), "readme documents state and rollback")
+    let changelog_text = filesystem.read_file(root_path() / "CHANGELOG.md").value_or("")
+    failures = failures + check(changelog_text.contains("--state") and changelog_text.contains("policy rollback"), "changelog documents state and rollback")
     let empty_filter = run_identity(["describe", ""])
     failures = failures + check(exit_code_of(empty_filter) == 0 and output_of(empty_filter) == output_of(catalogue), "describe empty filter lists the catalogue")
     match json.decode(catalogue_text.trim_whitespace()) {
@@ -1030,7 +1139,7 @@ function main() -> integer {
                     failures = failures + check(json_field_text(fields, "program") == "identity", "describe schema program")
                     failures = failures + check(json_field_text(fields, "version") == described_version, "describe schema version matches version")
                     let described_commands = json_field_objects(fields, "commands")
-                    failures = failures + check(described_commands.length() == 18, "describe lists every command")
+                    failures = failures + check(described_commands.length() == 19, "describe lists every command")
                     for entry in described_commands {
                         let command_name = json_field_text(entry, "name")
                         let description = json_field_text(entry, "description")

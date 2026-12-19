@@ -25,6 +25,12 @@ Keep a Changelog; the project follows Semantic Versioning.
   policy (`schema_version: 1`, `actions` array of user, group and permission
   actions), render ordered commands and apply them in sequence stopping at the
   first failure, with per-command JSON results.
+- `identity policy apply FILE --state STATE --apply` writes a saved-state
+  document (`schema_version: 1`, `complete`, `steps` with forward commands,
+  recorded inverses and `irreversible` markers); `identity policy rollback
+  STATE` renders the inverses in reverse order and runs them with `--apply`,
+  refusing missing, incomplete, malformed or irreversible state before any
+  command.
 - `identity --help <command>` and `identity help <command>` route to the
   command synopsis; global options `--apply`, `--dry-run`, `--json`, `--help`
   and `--` are accepted before the command, or after it for compatibility.
@@ -41,8 +47,17 @@ Keep a Changelog; the project follows Semantic Versioning.
 - Safety prechecks on `--apply`: NSS existence for user/group mutations, name
   conflict refusal for user/group create, `--confirm` for irreversible
   `user delete --purge-home`, and a `pgrep` running-process check before
-  `user delete`. Resolved trusted paths are executed, policy reads are bounded
-  at 1 MiB, and `IDENTITY_AUDIT_LOG` appends advisory JSON lines.
+  `user delete`. Policy apply runs the same prechecks, including `confirm` for
+  policy `purge_home`, before any command. Resolved trusted paths are
+  executed, policy reads are bounded at 1 MiB, and `IDENTITY_AUDIT_LOG`
+  appends advisory JSON lines.
+- `--json` refusals report explicit stable codes and exact fields at each
+  validation call site (for example `--confirm`, `name`, `user`, `group`,
+  `mode`, `path` and `actions`), without keyword-derived fallback mapping.
+- Every command declares its launched system tools for the static effects
+  check (`useradd`, `userdel`, `usermod`, `groupadd`, `gpasswd`, `groupdel`,
+  `chmod`, `chown`, `getent`, `pgrep`) while still executing the resolved
+  trusted path.
 
 - Synopsis, usage, generated help, `describe` and the man page share one
   surface and order: global options first, specific options last.

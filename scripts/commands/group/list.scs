@@ -6,6 +6,10 @@ import "../../modules/catalogue.scs" as catalogue
 import "../../modules/cli.scs" as command_line
 import "../../modules/inventory.scs" as inventory
 
+function declared_effects() -> list<run_request> {
+    return [process.request("getent", [])]
+}
+
 let definition = catalogue.group_list_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 command_line.ensure_trusted("getent")
@@ -29,7 +33,7 @@ match inventory.group_entries() {
         }
         process.exit_with_code(0)
     }
-    error(message) => {
-        command_line.refuse(message)
+    error(failure) => {
+        command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
     }
 }

@@ -7,11 +7,15 @@ import "../../modules/cli.scs" as command_line
 import "../../modules/group.scs" as group
 import "../../modules/inventory.scs" as inventory
 
+function declared_effects() -> list<run_request> {
+    return [process.request("getent", [])]
+}
+
 let definition = catalogue.group_show_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 let name = command_line.optional_text(parsed, "name").value_or("")
 if not group.existing_name_valid(name) {
-    command_line.refuse("invalid group name")
+    command_line.refuse(code = "invalid_value", field = "name", message = "invalid group name")
 }
 command_line.ensure_trusted("getent")
 match inventory.lookup_group(name) {
@@ -32,7 +36,7 @@ match inventory.lookup_group(name) {
         io.write_standard_output_line(inventory.group_text(entry))
         process.exit_with_code(0)
     }
-    error(message) => {
-        command_line.refuse(message)
+    error(failure) => {
+        command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
     }
 }

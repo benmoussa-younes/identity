@@ -659,6 +659,212 @@ function main() -> integer {
             failures = failures + check(false, "busy delete run", failure.message)
         }
     }
+    let precheck_arguments: list<list<string>> = [
+        ["user", "modify", "ghost", "--shell", "/bin/zsh", "--apply"],
+        ["user", "lock", "ghost", "--apply"],
+        ["user", "unlock", "ghost", "--apply"],
+        ["group", "add", "ghost", "developers", "--apply"],
+        ["group", "add", "alice", "ghost", "--apply"],
+        ["group", "remove", "ghost", "developers", "--apply"],
+        ["group", "remove", "alice", "ghost", "--apply"]
+    ]
+    let precheck_messages: list<string> = [
+        "user not found: ghost",
+        "user not found: ghost",
+        "user not found: ghost",
+        "user not found: ghost",
+        "group not found: ghost",
+        "user not found: ghost",
+        "group not found: ghost"
+    ]
+    let mutable precheck_index = 0
+    while precheck_index < precheck_arguments.length() {
+        let precheck_log = fake / "precheck-{precheck_index}.log"
+        let outcome = run_identity(arguments = precheck_arguments[precheck_index], fake = fake, log = precheck_log, exit_code = "0")
+        match outcome {
+            ok(completed) => {
+                failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains(precheck_messages[precheck_index]) and not filesystem.path_exists(precheck_log), "existence precheck [{precheck_arguments[precheck_index].join(" ")}]", completed.standard_error.trim_whitespace())
+            }
+            error(failure) => {
+                failures = failures + check(false, "existence precheck run [{precheck_arguments[precheck_index].join(" ")}]", failure.message)
+            }
+        }
+        precheck_index = precheck_index + 1
+    }
+    let pgrep_overlay_log = fake / "pgrep-error.log"
+    let mutable pgrep_overlay: map<string, string> = {}
+    pgrep_overlay["PATH"] = "{fake}:{busy_base}"
+    pgrep_overlay["IDENTITY_FAKE_LOG"] = pgrep_overlay_log.to_string()
+    pgrep_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    pgrep_overlay["IDENTITY_FAKE_PGREP_EXIT"] = "2"
+    let pgrep_error = process.run(process.request("./scripts/bin/identity.scs", ["user", "delete", "alice", "--apply"]).with_working_directory(root_path()).with_environment(pgrep_overlay).with_timeout(120000))
+    match pgrep_error {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("cannot check running processes for user: alice") and not filesystem.path_exists(pgrep_overlay_log), "user delete refuses a pgrep error", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "pgrep error run", failure.message)
+        }
+    }
+    let purge_policy = fake / "policy-purge.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user delete","name":"alice","purge_home":true}]}""", purge_policy).ignore_error()
+    let purge_state = fake / "policy-purge-state.json"
+    let purge_policy_log = fake / "policy-purge.log"
+    let purge_policy_outcome = run_identity(arguments = ["policy", "apply", purge_policy.to_string(), "--apply", "--state", purge_state.to_string()], fake = fake, log = purge_policy_log, exit_code = "0")
+    match purge_policy_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("needs confirm") and not filesystem.path_exists(purge_policy_log) and not filesystem.path_exists(purge_state), "policy purge home requires confirm", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy purge confirm run", failure.message)
+        }
+    }
+    let missing_policy_user = fake / "policy-missing-user.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user modify","name":"ghost","shell":"/bin/zsh"}]}""", missing_policy_user).ignore_error()
+    let missing_policy_user_log = fake / "policy-missing-user.log"
+    let missing_policy_user_outcome = run_identity(arguments = ["policy", "apply", missing_policy_user.to_string(), "--apply"], fake = fake, log = missing_policy_user_log, exit_code = "0")
+    match missing_policy_user_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("user not found: ghost") and not filesystem.path_exists(missing_policy_user_log), "policy apply prechecks missing user", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy missing user run", failure.message)
+        }
+    }
+    let conflict_policy_user = fake / "policy-conflict-user.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user create","name":"alice"}]}""", conflict_policy_user).ignore_error()
+    let conflict_policy_user_log = fake / "policy-conflict-user.log"
+    let conflict_policy_user_outcome = run_identity(arguments = ["policy", "apply", conflict_policy_user.to_string(), "--apply"], fake = fake, log = conflict_policy_user_log, exit_code = "0")
+    match conflict_policy_user_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("user already exists: alice") and not filesystem.path_exists(conflict_policy_user_log), "policy apply prechecks create conflict", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy conflict user run", failure.message)
+        }
+    }
+    let busy_policy_user = fake / "policy-busy-user.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"user delete","name":"alice"}]}""", busy_policy_user).ignore_error()
+    let busy_policy_user_log = fake / "policy-busy-user.log"
+    let mutable busy_policy_overlay: map<string, string> = {}
+    busy_policy_overlay["PATH"] = "{fake}:{busy_base}"
+    busy_policy_overlay["IDENTITY_FAKE_LOG"] = busy_policy_user_log.to_string()
+    busy_policy_overlay["IDENTITY_FAKE_EXIT_CODE"] = "0"
+    busy_policy_overlay["IDENTITY_FAKE_BUSY_USER"] = "alice"
+    let busy_policy_user_outcome = process.run(process.request("./scripts/bin/identity.scs", ["policy", "apply", busy_policy_user.to_string(), "--apply"]).with_working_directory(root_path()).with_environment(busy_policy_overlay).with_timeout(120000))
+    match busy_policy_user_outcome {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("running processes: alice") and not filesystem.path_exists(busy_policy_user_log), "policy apply prechecks running processes", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy busy user run", failure.message)
+        }
+    }
+    let state_policy = fake / "policy-state.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"group add","user":"alice","group":"developers"}]}""", state_policy).ignore_error()
+    let state_file = fake / "policy-state-out.json"
+    let state_apply_log = fake / "state-apply.log"
+    let state_apply = run_identity(arguments = ["policy", "apply", state_policy.to_string(), "--apply", "--state", state_file.to_string()], fake = fake, log = state_apply_log, exit_code = "0")
+    match state_apply {
+        ok(completed) => {
+            let logged = arguments_logged(state_apply_log)
+            let fields = decode_map(filesystem.read_file(state_file).value_or(""))
+            let steps = json_field_objects(fields, "steps")
+            let mutable first_step: map<string, json_value> = {}
+            let mutable second_step: map<string, json_value> = {}
+            if steps.length() == 2 {
+                first_step = steps[0]
+                second_step = steps[1]
+            }
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 2 and logged[0] == "newgroup" and logged[1] == "-a alice developers", "policy apply writes complete state", completed.standard_error.trim_whitespace())
+            failures = failures + check(json_field_integer(fields, "schema_version") == 1 and json_field_boolean(fields, "complete") and steps.length() == 2, "state document schema", filesystem.read_file(state_file).value_or(""))
+            failures = failures + check(json_field_text(first_step, "forward_program") == "groupadd" and json_field_text(first_step, "inverse_program") == "groupdel" and json_field_texts(first_step, "inverse_arguments").join(",") == "newgroup" and not json_field_boolean(first_step, "irreversible"), "state records group inverse", filesystem.read_file(state_file).value_or(""))
+            failures = failures + check(json_field_text(second_step, "forward_program") == "gpasswd" and json_field_text(second_step, "inverse_program") == "gpasswd" and json_field_texts(second_step, "inverse_arguments").join(" ") == "-d alice developers" and not json_field_boolean(second_step, "irreversible"), "state records gpasswd inverse", filesystem.read_file(state_file).value_or(""))
+        }
+        error(failure) => {
+            failures = failures + check(false, "policy state apply run", failure.message)
+        }
+    }
+    let rollback_plan = run_identity(arguments = ["policy", "rollback", state_file.to_string()], fake = fake, log = fake / "state-rollback-plan.log", exit_code = "0")
+    match rollback_plan {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 0 and completed.standard_output.trim_whitespace() == "gpasswd -d alice developers\ngroupdel newgroup", "rollback renders inverses in reverse order", completed.standard_output)
+        }
+        error(failure) => {
+            failures = failures + check(false, "rollback plan run", failure.message)
+        }
+    }
+    let rollback_apply_log = fake / "state-rollback-apply.log"
+    let rollback_apply = run_identity(arguments = ["policy", "rollback", state_file.to_string(), "--apply"], fake = fake, log = rollback_apply_log, exit_code = "0")
+    match rollback_apply {
+        ok(completed) => {
+            let logged = arguments_logged(rollback_apply_log)
+            failures = failures + check(completed.exit_code == 0 and logged.length() == 2 and logged[0] == "-d alice developers" and logged[1] == "newgroup", "rollback applies complete state", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "rollback apply run", failure.message)
+        }
+    }
+    let missing_state = run_identity(arguments = ["policy", "rollback", (fake / "missing-state.json").to_string(), "--apply"], fake = fake, log = fake / "missing-state.log", exit_code = "0")
+    match missing_state {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("cannot read state file") and not filesystem.path_exists(fake / "missing-state.log"), "rollback refuses a missing state", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "missing state run", failure.message)
+        }
+    }
+    let partial_state_policy = fake / "policy-partial-state.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"group create","name":"newgroup"},{"kind":"permission set","path":"/accounts/alice","mode":"0755"}]}""", partial_state_policy).ignore_error()
+    let partial_state_file = fake / "policy-partial-state-out.json"
+    let partial_state_apply = run_identity_with_failure(arguments = ["policy", "apply", partial_state_policy.to_string(), "--apply", "--state", partial_state_file.to_string()], fake = fake, log = fake / "partial-state-apply.log", exit_code = "0", fail_program = "chmod")
+    match partial_state_apply {
+        ok(completed) => {
+            let fields = decode_map(filesystem.read_file(partial_state_file).value_or(""))
+            failures = failures + check(completed.exit_code == 9 and not json_field_boolean(fields, "complete"), "partial failure leaves an incomplete state", filesystem.read_file(partial_state_file).value_or(""))
+        }
+        error(failure) => {
+            failures = failures + check(false, "partial state apply run", failure.message)
+        }
+    }
+    let partial_rollback_log = fake / "partial-state-rollback.log"
+    let partial_rollback = run_identity(arguments = ["policy", "rollback", partial_state_file.to_string(), "--apply", "--json"], fake = fake, log = partial_rollback_log, exit_code = "0")
+    match partial_rollback {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"incomplete_state\"") and completed.standard_error.contains("\"field\":\"complete\"") and not filesystem.path_exists(partial_rollback_log), "rollback refuses an incomplete state", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "partial rollback run", failure.message)
+        }
+    }
+    let irreversible_policy = fake / "policy-irreversible.json"
+    filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"/accounts/alice","mode":"0755"}]}""", irreversible_policy).ignore_error()
+    let irreversible_state_file = fake / "policy-irreversible-state.json"
+    let irreversible_apply = run_identity(arguments = ["policy", "apply", irreversible_policy.to_string(), "--apply", "--state", irreversible_state_file.to_string()], fake = fake, log = fake / "irreversible-apply.log", exit_code = "0")
+    match irreversible_apply {
+        ok(completed) => {
+            let fields = decode_map(filesystem.read_file(irreversible_state_file).value_or(""))
+            let steps = json_field_objects(fields, "steps")
+            let mutable first_step: map<string, json_value> = {}
+            if steps.length() == 1 {
+                first_step = steps[0]
+            }
+            failures = failures + check(completed.exit_code == 0 and steps.length() == 1 and json_field_boolean(first_step, "irreversible") and json_field_text(first_step, "inverse_program") == "", "state records an irreversible step", filesystem.read_file(irreversible_state_file).value_or(""))
+        }
+        error(failure) => {
+            failures = failures + check(false, "irreversible apply run", failure.message)
+        }
+    }
+    let irreversible_rollback_log = fake / "irreversible-rollback.log"
+    let irreversible_rollback = run_identity(arguments = ["policy", "rollback", irreversible_state_file.to_string(), "--apply", "--json"], fake = fake, log = irreversible_rollback_log, exit_code = "0")
+    match irreversible_rollback {
+        ok(completed) => {
+            failures = failures + check(completed.exit_code == 2 and completed.standard_error.contains("\"code\":\"irreversible_state\"") and completed.standard_error.contains("\"field\":\"irreversible\"") and not filesystem.path_exists(irreversible_rollback_log), "rollback refuses an irreversible state", completed.standard_error.trim_whitespace())
+        }
+        error(failure) => {
+            failures = failures + check(false, "irreversible rollback run", failure.message)
+        }
+    }
     let permission_log = fake / "permission-apply.log"
     let permission_apply = run_identity(arguments = ["permission", "set", "/accounts/alice", "--mode", "0755", "--owner", "alice", "--group", "developers", "--apply"], fake = fake, log = permission_log, exit_code = "0")
     match permission_apply {
@@ -974,7 +1180,7 @@ function main() -> integer {
                     failures = failures + check(false, "package contains command {relative}", relative)
                 }
             }
-            failures = failures + check(command_files.length() == 18 and missing_commands == 0, "package holds every command file", "{command_files.length()} source, {missing_commands} missing")
+            failures = failures + check(command_files.length() == 19 and missing_commands == 0, "package holds every command file", "{command_files.length()} source, {missing_commands} missing")
         }
         error(failure) => {
             failures = failures + check(false, "package command glob", failure.message)

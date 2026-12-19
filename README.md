@@ -16,6 +16,11 @@ before anything changes.
   rendered; a bad input exits 2 and prints nothing to apply. With `--json` a
   refusal is one structured error document on standard error.
 - `IDENTITY_AUDIT_LOG` appends one advisory JSON line per applied command.
+- `policy apply FILE --state STATE --apply` saves a state document with
+  forward commands, recorded inverses and irreversible markers;
+  `policy rollback STATE` renders the inverses in reverse order and applies
+  them with `--apply`, refusing missing, incomplete, malformed or irreversible
+  state.
 - `identity describe` prints the command catalogue as one JSON document, and
   `identity describe user create` narrows it to one command.
 

@@ -70,6 +70,10 @@ identity \- render explicit user, group, permission and policy plans
 .br
 .B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] policy apply
 .I FILE
+[\fB\-\-state\fR \fIpath\fR]
+.br
+.B identity [\fB\-\-apply\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] policy rollback
+.I STATE_FILE
 .SH DESCRIPTION
 .B identity
 renders the exact system command for a change to users, groups, permissions
@@ -305,17 +309,53 @@ plus the action fields
 .BR shell ,
 .BR comment ,
 .BR home ,
-.BR groups
+.BR groups ,
+.BR purge_home
 and
-.BR purge_home ;
+.BR confirm ;
 unknown fields are refused.
 .TP
 .B policy apply \fIFILE\fR
 Read and validate the policy document, print the plan by default, and run the
 commands in order with
 .BR \-\-apply ,
-preflighting every tool before running any command and stopping at the first
-failure; JSON reports each applied command with its exit code.
+preflighting every tool before running any command, checking target existence
+and active processes, requiring
+.B confirm
+for
+.BR purge_home ,
+and stopping at the first failure; JSON reports each applied command with its
+exit code.
+With
+.BR \-\-apply ,
+.BR \-\-state
+.I path
+writes a state document before the first command starts and marks it complete
+only after every command succeeds.
+The document carries
+.IR schema_version ,
+.I complete
+and a
+.I steps
+array of forward and inverse commands with an
+.I irreversible
+marker.
+An applied failure leaves it incomplete.
+.B \-\-state
+requires a normalized absolute path and
+.BR \-\-apply .
+.TP
+.B policy rollback \fISTATE_FILE\fR
+Read a complete state document and render the recorded inverse commands in
+reverse order; with
+.B \-\-apply
+run them after preflighting every tool.
+Rollback refuses a missing or unreadable file, a malformed or wrong-schema
+document, an incomplete document, a step with no recorded inverse and any
+step marked irreversible, before running a command.
+JSON carries a
+.I commands
+document for the plan or the per-command results.
 .PP
 Running
 .B identity
@@ -378,6 +418,12 @@ A structured error is also emitted for parser and entry failures when
 Print the generated synopsis of the command, or the top-level usage without
 a command.
 .TP
+.B \-\-state \fIpath\fR
+Write the rollback state document for an applied
+.B policy apply
+to this normalized absolute path; requires
+.BR \-\-apply .
+.TP
 .B \-\-
 End option parsing; every later token is positional.
 .SH "EXIT STATUS"
@@ -432,6 +478,11 @@ as root, a tool that resolves outside
 or
 .I /bin
 is refused.
+The resolved path is executed, and every tool for a multi-command apply is
+resolved before the first command runs.
+A state document is caller supplied and has no tamper protection; rollback
+runs only recorded inverses from a complete document and refuses irreversible
+steps.
 See
 .I SECURITY.md
 in the source for the trusted-path rule.

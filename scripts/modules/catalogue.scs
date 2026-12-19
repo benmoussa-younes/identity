@@ -159,7 +159,15 @@ public function policy_plan_definition() -> cli_definition {
 
 public function policy_apply_definition() -> cli_definition {
     return cli.definition(
-        "identity [--apply] [--dry-run] [--json] policy apply FILE",
+        "identity [--apply] [--dry-run] [--json] policy apply FILE [--state <path>]",
+        command_line.options([cli.option("state", "path", false, [])]),
+        [cli.positional("file", "path", true, [])]
+    )
+}
+
+public function policy_rollback_definition() -> cli_definition {
+    return cli.definition(
+        "identity [--apply] [--dry-run] [--json] policy rollback STATE_FILE",
         command_line.options([]),
         [cli.positional("file", "path", true, [])]
     )
@@ -184,7 +192,8 @@ function entries() -> list<Entry> {
         Entry(name = "group show", planned = false, definition = group_show_definition()),
         Entry(name = "permission set", planned = false, definition = permission_set_definition()),
         Entry(name = "policy plan", planned = false, definition = policy_plan_definition()),
-        Entry(name = "policy apply", planned = false, definition = policy_apply_definition())
+        Entry(name = "policy apply", planned = false, definition = policy_apply_definition()),
+        Entry(name = "policy rollback", planned = false, definition = policy_rollback_definition())
     ]
 }
 

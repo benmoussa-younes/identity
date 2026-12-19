@@ -31,6 +31,26 @@ public record ApplyDocument {
     commands: list<CommandResult>
 }
 
+public record StateStep {
+    forward_program: string,
+    forward_arguments: list<string>,
+    inverse_program: string,
+    inverse_arguments: list<string>,
+    irreversible: boolean
+}
+
+public record StateDocument {
+    schema_version: integer,
+    complete: boolean,
+    steps: list<StateStep>
+}
+
+public record StateError {
+    code: string,
+    field: string,
+    message: string
+}
+
 public enum Mode {
     plan,
     apply
@@ -120,77 +140,6 @@ public function emit_error(code: string, field: string, message: string) -> unit
     }
 }
 
-function error_code(message: string) -> string {
-    if message.contains("is not on PATH") or message.contains("resolves outside") {
-        return "untrusted_tool"
-    }
-    if message.contains("cannot read") {
-        return "unreadable_file"
-    }
-    if message.contains("not found") {
-        return "not_found"
-    }
-    if message.contains("cannot parse") or message.contains("cannot run") {
-        return "tool_error"
-    }
-    if message.contains("policy ") or message.contains("unknown action") or message.contains("unknown field") or message.contains("missing field") or message.contains("schema_version") or message.contains("not valid JSON") {
-        return "invalid_policy"
-    }
-    if message.contains("needs at least one") {
-        return "missing_option"
-    }
-    if message.contains("invalid ") {
-        return "invalid_value"
-    }
-    return "refused"
-}
-
-function error_field(message: string) -> string {
-    if message.contains("--confirm") {
-        return "confirm"
-    }
-    if message.contains("user name") {
-        return "name"
-    }
-    if message.contains("group name") {
-        return "group"
-    }
-    if message.contains("shell") {
-        return "shell"
-    }
-    if message.contains("home") {
-        return "home"
-    }
-    if message.contains("comment") {
-        return "comment"
-    }
-    if message.contains("mode") {
-        return "mode"
-    }
-    if message.contains("owner") {
-        return "owner"
-    }
-    if message.contains("path") {
-        return "path"
-    }
-    if message.contains("group") {
-        return "group"
-    }
-    if message.contains("user") {
-        return "user"
-    }
-    if message.contains("name") {
-        return "name"
-    }
-    if message.contains("policy") {
-        if message.contains("action") {
-            return "actions"
-        }
-        return "file"
-    }
-    return ""
-}
-
 public function parse_or_exit(definition: cli_definition, arguments: list<string>) -> cli_arguments {
     match cli.parse(definition, arguments) {
         ok(parsed) => {
@@ -231,8 +180,8 @@ public function optional_path(parsed: cli_arguments, name: string) -> option<pat
     }
 }
 
-public function refuse(message: string) -> unit {
-    emit_error(code = error_code(message), field = error_field(message), message = message)
+public function refuse(code: string, field: string, message: string) -> unit {
+    emit_error(code = code, field = field, message = message)
     process.exit_with_code(2)
 }
 
@@ -313,17 +262,17 @@ public function resolve_program(name: string) -> string {
             if system.effective_user_id() == 0 and not trusted_location(resolved) {
                 match resolved.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?") {
                     ok(clean) => {
-                        refuse("{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin: {clean}")
+                        refuse(code = "untrusted_tool", field = "program", message = "{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin: {clean}")
                     }
                     error(_) => {
-                        refuse("{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin")
+                        refuse(code = "untrusted_tool", field = "program", message = "{name} resolves outside /usr/sbin, /usr/bin, /sbin and /bin")
                     }
                 }
             }
             return resolved
         }
         error(_) => {
-            refuse("{name} is not on PATH")
+            refuse(code = "untrusted_tool", field = "program", message = "{name} is not on PATH")
             return ""
         }
     }
@@ -383,9 +332,296 @@ public function print_commands(plans: list<CommandPlan>, parsed: cli_arguments) 
     }
 }
 
-public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) -> unit {
+function state_required_text(fields: map<string, json_value>, name: string, label: string) -> result<string, StateError> {
+    if not fields.contains_key(name) {
+        return error(StateError(code = "missing_field", field = name, message = "{label}: missing field {name}"))
+    }
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_string() {
+                ok(text) => {
+                    return ok(text)
+                }
+                error(_) => {
+                    return error(StateError(code = "invalid_state", field = name, message = "{label}: field {name} must be a string"))
+                }
+            }
+        }
+        error(_) => {
+            return error(StateError(code = "missing_field", field = name, message = "{label}: missing field {name}"))
+        }
+    }
+}
+
+function state_text_list(fields: map<string, json_value>, name: string, label: string) -> result<list<string>, StateError> {
+    if not fields.contains_key(name) {
+        return error(StateError(code = "missing_field", field = name, message = "{label}: missing field {name}"))
+    }
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_list() {
+                ok(items) => {
+                    let mutable texts: list<string> = []
+                    for item in items {
+                        match item.as_string() {
+                            ok(text) => {
+                                texts.append(text)
+                            }
+                            error(_) => {
+                                return error(StateError(code = "invalid_state", field = name, message = "{label}: field {name} must be a list of strings"))
+                            }
+                        }
+                    }
+                    return ok(texts)
+                }
+                error(_) => {
+                    return error(StateError(code = "invalid_state", field = name, message = "{label}: field {name} must be a list of strings"))
+                }
+            }
+        }
+        error(_) => {
+            return error(StateError(code = "missing_field", field = name, message = "{label}: missing field {name}"))
+        }
+    }
+}
+
+function state_required_boolean(fields: map<string, json_value>, name: string, label: string) -> result<boolean, StateError> {
+    if not fields.contains_key(name) {
+        return error(StateError(code = "missing_field", field = name, message = "{label}: missing field {name}"))
+    }
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_boolean() {
+                ok(flag) => {
+                    return ok(flag)
+                }
+                error(_) => {
+                    return error(StateError(code = "invalid_state", field = name, message = "{label}: field {name} must be a boolean"))
+                }
+            }
+        }
+        error(_) => {
+            return error(StateError(code = "missing_field", field = name, message = "{label}: missing field {name}"))
+        }
+    }
+}
+
+function state_required_integer(fields: map<string, json_value>, name: string, label: string) -> result<integer, StateError> {
+    if not fields.contains_key(name) {
+        return error(StateError(code = "missing_field", field = name, message = "{label}: missing field {name}"))
+    }
+    match fields.get_value(name) {
+        ok(value) => {
+            match value.as_integer() {
+                ok(number) => {
+                    return ok(number)
+                }
+                error(_) => {
+                    return error(StateError(code = "invalid_state", field = name, message = "{label}: field {name} must be an integer"))
+                }
+            }
+        }
+        error(_) => {
+            return error(StateError(code = "missing_field", field = name, message = "{label}: missing field {name}"))
+        }
+    }
+}
+
+public function state_steps_from_rows(rows: list<list<string>>) -> list<StateStep> {
+    let mutable steps: list<StateStep> = []
+    for row in rows {
+        if row.length() >= 1 {
+            let mutable forward_arguments: list<string> = []
+            let mutable index = 1
+            while index < row.length() {
+                forward_arguments.append(row[index])
+                index = index + 1
+            }
+            let mutable target = ""
+            if forward_arguments.length() > 0 {
+                target = forward_arguments[forward_arguments.length() - 1]
+            }
+            let mutable inverse_program = ""
+            let mutable inverse_arguments: list<string> = []
+            if row[0] == "useradd" {
+                inverse_program = "userdel"
+                inverse_arguments.append("--remove")
+                inverse_arguments.append(target)
+            }
+            if row[0] == "groupadd" {
+                inverse_program = "groupdel"
+                inverse_arguments.append(target)
+            }
+            if row[0] == "gpasswd" and forward_arguments.length() >= 3 {
+                if forward_arguments[0] == "-a" {
+                    inverse_program = "gpasswd"
+                    inverse_arguments.append("-d")
+                    inverse_arguments.append(forward_arguments[1])
+                    inverse_arguments.append(forward_arguments[2])
+                }
+                if forward_arguments[0] == "-d" {
+                    inverse_program = "gpasswd"
+                    inverse_arguments.append("-a")
+                    inverse_arguments.append(forward_arguments[1])
+                    inverse_arguments.append(forward_arguments[2])
+                }
+            }
+            let irreversible = inverse_program == ""
+            steps.append(StateStep(forward_program = row[0], forward_arguments = forward_arguments, inverse_program = inverse_program, inverse_arguments = inverse_arguments, irreversible = irreversible))
+        }
+    }
+    return steps
+}
+
+public function write_state(path_text: string, steps: list<StateStep>, complete: boolean) -> boolean {
+    let document = StateDocument(schema_version = 1, complete = complete, steps = steps)
+    match json.encode(document) {
+        ok(text) => {
+            match filesystem.write_file_overwrite(text + "\n", path_text.to_path()) {
+                ok(_) => {
+                    return true
+                }
+                error(_) => {
+                    return false
+                }
+            }
+        }
+        error(_) => {
+            return false
+        }
+    }
+}
+
+public function rollback_plans_from_text(text: string) -> result<list<CommandPlan>, StateError> {
+    match json.decode(text) {
+        ok(document) => {
+            match document.as_map() {
+                ok(fields) => {
+                    let version = match state_required_integer(fields = fields, name = "schema_version", label = "state") {
+                        ok(number) => {
+                            number
+                        }
+                        error(failure) => {
+                            return error(failure)
+                        }
+                    }
+                    if version != 1 {
+                        return error(StateError(code = "invalid_state", field = "schema_version", message = "state schema_version must be 1"))
+                    }
+                    let complete = match state_required_boolean(fields = fields, name = "complete", label = "state") {
+                        ok(flag) => {
+                            flag
+                        }
+                        error(failure) => {
+                            return error(failure)
+                        }
+                    }
+                    if not complete {
+                        return error(StateError(code = "incomplete_state", field = "complete", message = "state file is incomplete"))
+                    }
+                    let mutable raw_steps: list<json_value> = []
+                    if not fields.contains_key("steps") {
+                        return error(StateError(code = "missing_field", field = "steps", message = "state: missing field steps"))
+                    }
+                    match fields.get_value("steps") {
+                        ok(value) => {
+                            match value.as_list() {
+                                ok(items) => {
+                                    raw_steps = items
+                                }
+                                error(_) => {
+                                    return error(StateError(code = "invalid_state", field = "steps", message = "state: field steps must be a list"))
+                                }
+                            }
+                        }
+                        error(_) => {
+                            return error(StateError(code = "missing_field", field = "steps", message = "state: missing field steps"))
+                        }
+                    }
+                    let mutable plans: list<CommandPlan> = []
+                    let mutable index = 0
+                    for item in raw_steps {
+                        let label = "state step {index}"
+                        match item.as_map() {
+                            ok(step_fields) => {
+                                let forward_program = match state_required_text(fields = step_fields, name = "forward_program", label = label) {
+                                    ok(value) => {
+                                        value
+                                    }
+                                    error(failure) => {
+                                        return error(failure)
+                                    }
+                                }
+                                if forward_program == "" {
+                                    return error(StateError(code = "incomplete_state", field = "forward_program", message = "{label}: forward_program must not be empty"))
+                                }
+                                let _forward_arguments = match state_text_list(fields = step_fields, name = "forward_arguments", label = label) {
+                                    ok(texts) => {
+                                        texts
+                                    }
+                                    error(failure) => {
+                                        return error(failure)
+                                    }
+                                }
+                                let irreversible = match state_required_boolean(fields = step_fields, name = "irreversible", label = label) {
+                                    ok(flag) => {
+                                        flag
+                                    }
+                                    error(failure) => {
+                                        return error(failure)
+                                    }
+                                }
+                                let inverse_program = match state_required_text(fields = step_fields, name = "inverse_program", label = label) {
+                                    ok(value) => {
+                                        value
+                                    }
+                                    error(failure) => {
+                                        return error(failure)
+                                    }
+                                }
+                                let inverse_arguments = match state_text_list(fields = step_fields, name = "inverse_arguments", label = label) {
+                                    ok(texts) => {
+                                        texts
+                                    }
+                                    error(failure) => {
+                                        return error(failure)
+                                    }
+                                }
+                                if irreversible {
+                                    return error(StateError(code = "irreversible_state", field = "irreversible", message = "{label} is irreversible: {forward_program}"))
+                                }
+                                if inverse_program == "" {
+                                    return error(StateError(code = "incomplete_state", field = "inverse_program", message = "{label}: missing inverse command"))
+                                }
+                                plans.append(CommandPlan(program = inverse_program, arguments = inverse_arguments))
+                            }
+                            error(_) => {
+                                return error(StateError(code = "invalid_state", field = "steps", message = "{label} must be an object"))
+                            }
+                        }
+                        index = index + 1
+                    }
+                    return ok(plans.reversed())
+                }
+                error(_) => {
+                    return error(StateError(code = "invalid_state", field = "file", message = "state document must be an object"))
+                }
+            }
+        }
+        error(_) => {
+            return error(StateError(code = "invalid_state", field = "file", message = "state file is not valid JSON"))
+        }
+    }
+}
+
+public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments, state_path: string, state_steps: list<StateStep>) -> unit {
     for plan in plans {
         let _ = resolve_program(plan.program)
+    }
+    if state_path != "" {
+        if not write_state(path_text = state_path, steps = state_steps, complete = false) {
+            refuse(code = "state_write_failed", field = "state", message = "cannot write state file")
+        }
     }
     match output_of(parsed) {
         Output.human => {
@@ -402,6 +638,11 @@ public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) ->
                         io.write_standard_error_line("identity: {failure.message}")
                         process.exit_with_code(2)
                     }
+                }
+            }
+            if state_path != "" {
+                if not write_state(path_text = state_path, steps = state_steps, complete = true) {
+                    refuse(code = "state_write_failed", field = "state", message = "cannot write state file")
                 }
             }
             process.exit_with_code(0)
@@ -438,6 +679,11 @@ public function run_commands(plans: list<CommandPlan>, parsed: cli_arguments) ->
                             process.exit_with_code(2)
                         }
                     }
+                }
+            }
+            if state_path != "" and last_code == 0 {
+                if not write_state(path_text = state_path, steps = state_steps, complete = true) {
+                    refuse(code = "state_write_failed", field = "state", message = "cannot write state file")
                 }
             }
             let document = ApplyDocument(schema_version = 1, commands = results)

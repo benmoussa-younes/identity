@@ -8,6 +8,21 @@ import "../../modules/inventory.scs" as inventory
 import "../../modules/permission.scs" as permission
 import "../../modules/policy.scs" as policy
 
+function declared_effects() -> list<run_request> {
+    return [
+        process.request("useradd", []),
+        process.request("userdel", []),
+        process.request("usermod", []),
+        process.request("groupadd", []),
+        process.request("groupdel", []),
+        process.request("gpasswd", []),
+        process.request("chown", []),
+        process.request("chmod", []),
+        process.request("getent", []),
+        process.request("pgrep", [])
+    ]
+}
+
 let definition = catalogue.policy_apply_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 let file_option = command_line.optional_path(parsed, "file")
@@ -19,7 +34,23 @@ match file_option {
     none => {}
 }
 if not permission.path_valid(file_text) {
-    command_line.refuse("invalid path")
+    command_line.refuse(code = "invalid_value", field = "path", message = "invalid path")
+}
+let state_option = command_line.optional_path(parsed, "state")
+let mutable state_text = ""
+match state_option {
+    some(value) => {
+        state_text = value.to_string()
+    }
+    none => {}
+}
+if state_text != "" {
+    if not permission.path_valid(state_text) {
+        command_line.refuse(code = "invalid_value", field = "state", message = "invalid path")
+    }
+    if not command_line.apply_requested(parsed) {
+        command_line.refuse(code = "usage_error", field = "--state", message = "policy apply --state needs --apply")
+    }
 }
 let mutable contents = ""
 match filesystem.read_file_bounded(file_text.to_path(), 1048576) {
@@ -27,7 +58,7 @@ match filesystem.read_file_bounded(file_text.to_path(), 1048576) {
         contents = text
     }
     error(_) => {
-        command_line.refuse("cannot read policy file or file is too large")
+        command_line.refuse(code = "unreadable_file", field = "file", message = "cannot read policy file or file is too large")
     }
 }
 let mutable rows: list<list<string>> = []
@@ -35,51 +66,116 @@ match policy.plans_from_text(contents) {
     ok(entries) => {
         rows = entries
     }
-    error(message) => {
-        command_line.refuse(message)
+    error(failure) => {
+        command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
     }
 }
 let plans = command_line.plans_from_rows(rows)
+let state_steps = command_line.state_steps_from_rows(rows)
 if command_line.apply_requested(parsed) {
-    let mutable problem = ""
+    let mutable problem = false
+    let mutable problem_code = ""
+    let mutable problem_field = ""
+    let mutable problem_message = ""
     for row in rows {
-        if problem == "" and row.length() >= 2 {
+        if not problem and row.length() >= 2 {
             let program = row[0]
             let target = row[row.length() - 1]
             if program == "useradd" {
-                problem = inventory.existing_user_message(target)
-            } else if program == "userdel" or program == "usermod" {
-                problem = inventory.missing_user_message(target)
-                if problem == "" and program == "userdel" {
+                match inventory.existing_user_failure(target) {
+                    some(failure) => {
+                        problem = true
+                        problem_code = failure.code
+                        problem_field = failure.field
+                        problem_message = failure.message
+                    }
+                    none => {}
+                }
+            }
+            if program == "userdel" or program == "usermod" {
+                match inventory.missing_user_failure(target) {
+                    some(failure) => {
+                        problem = true
+                        problem_code = failure.code
+                        problem_field = failure.field
+                        problem_message = failure.message
+                    }
+                    none => {}
+                }
+                if not problem and program == "userdel" {
                     let pgrep_program = command_line.resolve_program("pgrep")
                     match process.run(process.request(pgrep_program, ["-u", target])) {
                         ok(completed) => {
                             if completed.exit_code == 0 {
-                                problem = "user has running processes: {target}"
+                                problem = true
+                                problem_code = "user_busy"
+                                problem_field = "user"
+                                problem_message = "user has running processes: {target}"
                             } else if completed.exit_code != 1 {
-                                problem = "cannot check running processes for user: {target}"
+                                problem = true
+                                problem_code = "tool_error"
+                                problem_field = "user"
+                                problem_message = "cannot check running processes for user: {target}"
                             }
                         }
                         error(_) => {
-                            problem = "cannot run pgrep"
+                            problem = true
+                            problem_code = "tool_error"
+                            problem_field = "program"
+                            problem_message = "cannot run pgrep"
                         }
                     }
                 }
-            } else if program == "groupadd" {
-                problem = inventory.existing_group_message(target)
-            } else if program == "groupdel" {
-                problem = inventory.missing_group_message(target)
-            } else if program == "gpasswd" and row.length() >= 4 {
-                problem = inventory.missing_user_message(row[2])
-                if problem == "" {
-                    problem = inventory.missing_group_message(row[3])
+            }
+            if program == "groupadd" {
+                match inventory.existing_group_failure(target) {
+                    some(failure) => {
+                        problem = true
+                        problem_code = failure.code
+                        problem_field = failure.field
+                        problem_message = failure.message
+                    }
+                    none => {}
+                }
+            }
+            if program == "groupdel" {
+                match inventory.missing_group_failure(target) {
+                    some(failure) => {
+                        problem = true
+                        problem_code = failure.code
+                        problem_field = failure.field
+                        problem_message = failure.message
+                    }
+                    none => {}
+                }
+            }
+            if program == "gpasswd" and row.length() >= 4 {
+                match inventory.missing_user_failure(row[2]) {
+                    some(failure) => {
+                        problem = true
+                        problem_code = failure.code
+                        problem_field = failure.field
+                        problem_message = failure.message
+                    }
+                    none => {}
+                }
+                if not problem {
+                    match inventory.missing_group_failure(row[3]) {
+                        some(failure) => {
+                            problem = true
+                            problem_code = failure.code
+                            problem_field = failure.field
+                            problem_message = failure.message
+                        }
+                        none => {}
+                    }
                 }
             }
         }
     }
-    if problem != "" {
-        command_line.refuse(problem)
+    if problem {
+        command_line.refuse(code = problem_code, field = problem_field, message = problem_message)
     }
-    command_line.run_commands(plans, parsed)
+    command_line.run_commands(plans = plans, parsed = parsed, state_path = state_text, state_steps = state_steps)
 }
 command_line.print_commands(plans, parsed)

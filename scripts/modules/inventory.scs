@@ -39,6 +39,12 @@ public record GroupListDocument {
     groups: list<GroupEntry>
 }
 
+public record InventoryFailure {
+    code: string,
+    field: string,
+    message: string
+}
+
 function parse_user_line(line: string) -> result<UserEntry, string> {
     let fields = line.split(":")
     if fields.length() != 7 {
@@ -84,36 +90,43 @@ function parse_group_line(line: string) -> result<GroupEntry, string> {
     }
 }
 
-public function lookup_user(name: string) -> result<UserEntry, string> {
+public function lookup_user(name: string) -> result<UserEntry, InventoryFailure> {
     let program = command_line.resolve_program("getent")
     match process.run(process.request(program, ["passwd", name])) {
         ok(completed) => {
             if completed.exit_code == 2 {
-                return error("user not found: {name}")
+                return error(InventoryFailure(code = "not_found", field = "user", message = "user not found: {name}"))
             }
             if completed.exit_code != 0 {
-                return error("getent passwd failed")
+                return error(InventoryFailure(code = "tool_error", field = "user", message = "getent passwd failed"))
             }
             for line in completed.standard_output.lines() {
                 let trimmed = line.trim_whitespace()
                 if trimmed != "" {
-                    return parse_user_line(trimmed)
+                    match parse_user_line(trimmed) {
+                        ok(entry) => {
+                            return ok(entry)
+                        }
+                        error(message) => {
+                            return error(InventoryFailure(code = "tool_error", field = "user", message = message))
+                        }
+                    }
                 }
             }
-            return error("user not found: {name}")
+            return error(InventoryFailure(code = "not_found", field = "user", message = "user not found: {name}"))
         }
         error(_) => {
-            return error("cannot run getent")
+            return error(InventoryFailure(code = "tool_error", field = "user", message = "cannot run getent"))
         }
     }
 }
 
-public function user_entries() -> result<list<UserEntry>, string> {
+public function user_entries() -> result<list<UserEntry>, InventoryFailure> {
     let program = command_line.resolve_program("getent")
     match process.run(process.request(program, ["passwd"])) {
         ok(completed) => {
             if completed.exit_code != 0 {
-                return error("getent passwd failed")
+                return error(InventoryFailure(code = "tool_error", field = "user", message = "getent passwd failed"))
             }
             let mutable entries: list<UserEntry> = []
             for line in completed.standard_output.lines() {
@@ -124,7 +137,7 @@ public function user_entries() -> result<list<UserEntry>, string> {
                             entries.append(entry)
                         }
                         error(message) => {
-                            return error(message)
+                            return error(InventoryFailure(code = "tool_error", field = "user", message = message))
                         }
                     }
                 }
@@ -132,41 +145,48 @@ public function user_entries() -> result<list<UserEntry>, string> {
             return ok(entries.sorted_by(entry => entry.uid))
         }
         error(_) => {
-            return error("cannot run getent")
+            return error(InventoryFailure(code = "tool_error", field = "user", message = "cannot run getent"))
         }
     }
 }
 
-public function lookup_group(name: string) -> result<GroupEntry, string> {
+public function lookup_group(name: string) -> result<GroupEntry, InventoryFailure> {
     let program = command_line.resolve_program("getent")
     match process.run(process.request(program, ["group", name])) {
         ok(completed) => {
             if completed.exit_code == 2 {
-                return error("group not found: {name}")
+                return error(InventoryFailure(code = "not_found", field = "group", message = "group not found: {name}"))
             }
             if completed.exit_code != 0 {
-                return error("getent group failed")
+                return error(InventoryFailure(code = "tool_error", field = "group", message = "getent group failed"))
             }
             for line in completed.standard_output.lines() {
                 let trimmed = line.trim_whitespace()
                 if trimmed != "" {
-                    return parse_group_line(trimmed)
+                    match parse_group_line(trimmed) {
+                        ok(entry) => {
+                            return ok(entry)
+                        }
+                        error(message) => {
+                            return error(InventoryFailure(code = "tool_error", field = "group", message = message))
+                        }
+                    }
                 }
             }
-            return error("group not found: {name}")
+            return error(InventoryFailure(code = "not_found", field = "group", message = "group not found: {name}"))
         }
         error(_) => {
-            return error("cannot run getent")
+            return error(InventoryFailure(code = "tool_error", field = "group", message = "cannot run getent"))
         }
     }
 }
 
-public function group_entries() -> result<list<GroupEntry>, string> {
+public function group_entries() -> result<list<GroupEntry>, InventoryFailure> {
     let program = command_line.resolve_program("getent")
     match process.run(process.request(program, ["group"])) {
         ok(completed) => {
             if completed.exit_code != 0 {
-                return error("getent group failed")
+                return error(InventoryFailure(code = "tool_error", field = "group", message = "getent group failed"))
             }
             let mutable entries: list<GroupEntry> = []
             for line in completed.standard_output.lines() {
@@ -177,7 +197,7 @@ public function group_entries() -> result<list<GroupEntry>, string> {
                             entries.append(entry)
                         }
                         error(message) => {
-                            return error(message)
+                            return error(InventoryFailure(code = "tool_error", field = "group", message = message))
                         }
                     }
                 }
@@ -185,7 +205,7 @@ public function group_entries() -> result<list<GroupEntry>, string> {
             return ok(entries.sorted_by(entry => entry.gid))
         }
         error(_) => {
-            return error("cannot run getent")
+            return error(InventoryFailure(code = "tool_error", field = "group", message = "cannot run getent"))
         }
     }
 }
@@ -209,58 +229,52 @@ public function group_text(entry: GroupEntry) -> string {
     return cleaned("{entry.name}:{entry.gid}:{entry.members.join(",")}")
 }
 
-public function missing_user_message(name: string) -> string {
+public function missing_user_failure(name: string) -> option<InventoryFailure> {
     match lookup_user(name) {
         ok(_) => {
-            return ""
+            return none
         }
-        error(message) => {
-            if message.contains("not found") {
-                return "user not found: {name}"
-            }
-            return message
+        error(failure) => {
+            return some(failure)
         }
     }
 }
 
-public function existing_user_message(name: string) -> string {
+public function existing_user_failure(name: string) -> option<InventoryFailure> {
     match lookup_user(name) {
         ok(_) => {
-            return "user already exists: {name}"
+            return some(InventoryFailure(code = "already_exists", field = "name", message = "user already exists: {name}"))
         }
-        error(message) => {
-            if message.contains("not found") {
-                return ""
+        error(failure) => {
+            if failure.code == "not_found" {
+                return none
             }
-            return message
+            return some(failure)
         }
     }
 }
 
-public function missing_group_message(name: string) -> string {
+public function missing_group_failure(name: string) -> option<InventoryFailure> {
     match lookup_group(name) {
         ok(_) => {
-            return ""
+            return none
         }
-        error(message) => {
-            if message.contains("not found") {
-                return "group not found: {name}"
-            }
-            return message
+        error(failure) => {
+            return some(failure)
         }
     }
 }
 
-public function existing_group_message(name: string) -> string {
+public function existing_group_failure(name: string) -> option<InventoryFailure> {
     match lookup_group(name) {
         ok(_) => {
-            return "group already exists: {name}"
+            return some(InventoryFailure(code = "already_exists", field = "name", message = "group already exists: {name}"))
         }
-        error(message) => {
-            if message.contains("not found") {
-                return ""
+        error(failure) => {
+            if failure.code == "not_found" {
+                return none
             }
-            return message
+            return some(failure)
         }
     }
 }

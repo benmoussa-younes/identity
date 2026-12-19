@@ -42,6 +42,20 @@ name conflicts on create, `--confirm` for irreversible `--purge-home`, and a
 command; it is caller-controlled, has no actor/timestamp and no tamper
 protection, and write errors are ignored. It is not an authorization record.
 
+`policy apply --state PATH` requires `--apply` and writes a caller-supplied
+state document: `schema_version: 1`, `complete`, and `steps` with forward and
+inverse commands plus an `irreversible` marker. It is written incomplete after
+every precheck passes and before the first command runs, then marked complete
+only after every command succeeds; a partial failure leaves it incomplete.
+`policy rollback STATE_FILE` renders or applies only the recorded inverses in
+reverse order and refuses a missing, malformed, incomplete or wrong-schema
+document, a step with no recorded inverse, and any irreversible step before
+running a command. The state file is caller-controlled and has no tamper
+protection; treat it as a record of an apply, not an authorization.
+
+Validation refusals carry an explicit code and field in `--json` error
+documents, with control characters removed from parser and entry errors.
+
 ## Command dispatch
 
 The entry accepts only `^[a-z][a-z0-9_-]*\z` command names, normalizes the

@@ -18,7 +18,7 @@ match file_option {
     none => {}
 }
 if not permission.path_valid(file_text) {
-    command_line.refuse("invalid path")
+    command_line.refuse(code = "invalid_value", field = "path", message = "invalid path")
 }
 let mutable contents = ""
 match filesystem.read_file_bounded(file_text.to_path(), 1048576) {
@@ -26,7 +26,7 @@ match filesystem.read_file_bounded(file_text.to_path(), 1048576) {
         contents = text
     }
     error(_) => {
-        command_line.refuse("cannot read policy file or file is too large")
+        command_line.refuse(code = "unreadable_file", field = "file", message = "cannot read policy file or file is too large")
     }
 }
 let mutable rows: list<list<string>> = []
@@ -34,8 +34,8 @@ match policy.plans_from_text(contents) {
     ok(entries) => {
         rows = entries
     }
-    error(message) => {
-        command_line.refuse(message)
+    error(failure) => {
+        command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
     }
 }
 let plans = command_line.plans_from_rows(rows)

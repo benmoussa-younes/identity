@@ -8,31 +8,35 @@ import "../../modules/user.scs" as user
 import "../../modules/group.scs" as group
 import "../../modules/inventory.scs" as inventory
 
+function declared_effects() -> list<run_request> {
+    return [process.request("gpasswd", []), process.request("getent", [])]
+}
+
 let definition = catalogue.group_add_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 let user_name = command_line.optional_text(parsed, "user").value_or("")
 let group_name = command_line.optional_text(parsed, "group").value_or("")
 if not user.existing_name_valid(user_name) {
-    command_line.refuse("invalid user name")
+    command_line.refuse(code = "invalid_value", field = "user", message = "invalid user name")
 }
 if not group.existing_name_valid(group_name) {
-    command_line.refuse("invalid group name")
+    command_line.refuse(code = "invalid_value", field = "group", message = "invalid group name")
 }
 
 let addition_arguments = group.addition_arguments(user_name = user_name, group_name = group_name)
 if command_line.apply_requested(parsed) {
     command_line.ensure_trusted("gpasswd")
-    match inventory.lookup_user(user_name) {
-        ok(_) => {}
-        error(message) => {
-            command_line.refuse(message)
+    match inventory.missing_user_failure(user_name) {
+        some(failure) => {
+            command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
         }
+        none => {}
     }
-    match inventory.lookup_group(group_name) {
-        ok(_) => {}
-        error(message) => {
-            command_line.refuse(message)
+    match inventory.missing_group_failure(group_name) {
+        some(failure) => {
+            command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
         }
+        none => {}
     }
     command_line.run_program(program = "gpasswd", arguments = addition_arguments, parsed = parsed)
 }

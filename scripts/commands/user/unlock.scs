@@ -7,20 +7,24 @@ import "../../modules/cli.scs" as command_line
 import "../../modules/user.scs" as user
 import "../../modules/inventory.scs" as inventory
 
+function declared_effects() -> list<run_request> {
+    return [process.request("usermod", []), process.request("getent", [])]
+}
+
 let definition = catalogue.user_unlock_definition()
 let parsed = command_line.parse_or_exit(definition, process.arguments())
 let name = command_line.optional_text(parsed, "name").value_or("")
 if not user.existing_name_valid(name) {
-    command_line.refuse("invalid user name")
+    command_line.refuse(code = "invalid_value", field = "name", message = "invalid user name")
 }
 let arguments = ["--unlock", name]
 if command_line.apply_requested(parsed) {
     command_line.ensure_trusted("usermod")
-    match inventory.lookup_user(name) {
-        ok(_) => {}
-        error(message) => {
-            command_line.refuse(message)
+    match inventory.missing_user_failure(name) {
+        some(failure) => {
+            command_line.refuse(code = failure.code, field = failure.field, message = failure.message)
         }
+        none => {}
     }
     command_line.run_program(program = "usermod", arguments = arguments, parsed = parsed)
 }
