@@ -7,6 +7,14 @@ Keep a Changelog; the project follows Semantic Versioning.
 
 ### Added
 
+- Read-only NSS inventory commands: `identity user list`, `identity user show
+  NAME`, `identity group list` and `identity group show NAME`; human output
+  mirrors passwd/group shapes without the password field, `--json` documents
+  carry `schema_version: 1`, accounts are read through `getent`, and users,
+  groups and members are sorted.
+- Lifecycle commands: `identity user modify NAME` with `--shell`, `--comment`
+  and `--home`, `identity user lock`, `identity user unlock`,
+  `identity group remove USER GROUP` and `identity user delete --purge-home`.
 - `identity --help <command>` and `identity help <command>` route to the
   command synopsis; global options `--apply`, `--dry-run`, `--json`, `--help`
   and `--` are accepted before the command, or after it for compatibility.
@@ -38,6 +46,9 @@ Keep a Changelog; the project follows Semantic Versioning.
   ignoring them.
 - `describe` empty filter, generated command help, usage text and the man page
   agree with the catalogue; command help lists generated `--help` options.
+- The security policy lists `usermod` and `getent` among the tools launched
+  from `PATH`; the package install ships the inventory module and the fake
+  `getent` test fixture is a committed `.scs` file.
 
 ## [0.2.0](https://github.com/benmoussa-younes/identity/compare/0.1.3...0.2.0) - 2026-12-12
 
