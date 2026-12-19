@@ -55,6 +55,40 @@ function sanitized(text: string) -> string {
     }
 }
 
+function json_requested(arguments: list<string>) -> boolean {
+    for item in arguments {
+        if item == "--" {
+            return false
+        }
+        if item == "--json" {
+            return true
+        }
+    }
+    return false
+}
+
+function entry_error(code: string, field: string, message: string) -> unit {
+    if json_requested(process.arguments()) {
+        let mutable error_fields: map<string, json_value> = {}
+        error_fields["code"] = json.from_string(code)
+        error_fields["field"] = json.from_string(field)
+        error_fields["message"] = json.from_string(message)
+        let mutable fields: map<string, json_value> = {}
+        fields["schema_version"] = json.from_integer(1)
+        fields["error"] = json.object(error_fields)
+        match json.encode(json.object(fields)) {
+            ok(text) => {
+                io.write_standard_error_line(text)
+            }
+            error(_) => {
+                io.write_standard_error_line("identity: {message}")
+            }
+        }
+    } else {
+        io.write_standard_error_line("identity: {message}")
+    }
+}
+
 function command_name_valid(value: string) -> boolean {
     if value.length() == 0 or value.length() > 32 {
         return false
@@ -150,8 +184,10 @@ function report_unknown(arguments: list<string>) -> unit {
     if arguments.length() >= 2 and command_name_valid(arguments[1]) {
         label = "{arguments[0]} {arguments[1]}"
     }
-    io.write_standard_error_line("identity: unknown command: {sanitized(label)}")
-    usage(true)
+    entry_error(code = "unknown_command", field = "command", message = "unknown command: {sanitized(label)}")
+    if not json_requested(process.arguments()) {
+        usage(true)
+    }
     process.exit_with_code(2)
 }
 
@@ -210,7 +246,7 @@ function show_help(bin: path, tokens: list<string>) -> unit {
         ok(target) => {
             if filesystem.path_exists(target.path) {
                 if tokens.length() > target.consumed {
-                    io.write_standard_error_line("identity: unexpected argument")
+                    entry_error(code = "usage_error", field = "argument", message = "unexpected argument")
                     process.exit_with_code(2)
                 }
                 dispatch(target = target, remaining = ["--help"])
@@ -260,8 +296,10 @@ while collecting and index < arguments.length() {
         index = index + 1
         collecting = false
     } else if word.starts_with("-") and word != "-" {
-        io.write_standard_error_line("identity: unknown option {sanitized(word)}")
-        usage(true)
+        entry_error(code = "unknown_option", field = "option", message = "unknown option {sanitized(word)}")
+        if not json_requested(process.arguments()) {
+            usage(true)
+        }
         process.exit_with_code(2)
     } else {
         collecting = false
@@ -285,8 +323,10 @@ if version_alias {
 }
 
 if command_tokens.length() == 0 {
-    io.write_standard_error_line("identity: missing command")
-    usage(true)
+    entry_error(code = "missing_command", field = "command", message = "missing command")
+    if not json_requested(process.arguments()) {
+        usage(true)
+    }
     process.exit_with_code(2)
 }
 
@@ -308,7 +348,7 @@ match command_path(bin = bin, arguments = command_tokens) {
                     dispatch(target = target, remaining = forwarded)
                 }
                 error(_) => {
-                    io.write_standard_error_line("identity: cannot read the arguments")
+                    entry_error(code = "usage_error", field = "arguments", message = "cannot read the arguments")
                     process.exit_with_code(2)
                 }
             }
@@ -316,8 +356,10 @@ match command_path(bin = bin, arguments = command_tokens) {
             let domain = command_tokens[0]
             let verbs = domain_verbs(bin = bin, domain = domain)
             if verbs.length() > 0 and command_tokens.length() == 1 {
-                io.write_standard_error_line("identity: missing command for {sanitized(domain)}")
-                domain_usage(domain = domain, verbs = verbs, to_error = true)
+                entry_error(code = "missing_command", field = "command", message = "missing command for {sanitized(domain)}")
+                if not json_requested(process.arguments()) {
+                    domain_usage(domain = domain, verbs = verbs, to_error = true)
+                }
                 process.exit_with_code(2)
             }
             if verbs.length() > 0 and command_tokens.length() == 2 and (command_tokens[1] == "--help" or command_tokens[1] == "help") {
@@ -328,8 +370,10 @@ match command_path(bin = bin, arguments = command_tokens) {
         }
     }
     error(message) => {
-        io.write_standard_error_line("identity: {message}")
-        usage(true)
+        entry_error(code = "unknown_command", field = "command", message = message)
+        if not json_requested(process.arguments()) {
+            usage(true)
+        }
         process.exit_with_code(2)
     }
 }

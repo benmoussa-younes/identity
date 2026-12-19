@@ -353,6 +353,19 @@ and
 the exit status of the system command is returned.
 Tool output is forwarded to standard error so standard output stays one
 JSON document.
+With
+.B \-\-json
+a refusal writes one error document to standard error with
+.IR schema_version
+and an
+.I error
+object carrying
+.IR code ,
+.I field
+and
+.I message .
+    A structured error is also emitted for parser and entry failures when
+\-\-json is present.
 .TP
 .B \-\-help
 Print the generated synopsis of the command, or the top-level usage without

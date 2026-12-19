@@ -13,7 +13,8 @@ before anything changes.
 - `--json` prints a plan object (`program` and `arguments`) or, for permission
   and policy commands, a document with `schema_version` and `commands`.
 - A name, a shell path and an option are validated before the command is
-  rendered; a bad input exits 2 and prints nothing to apply.
+  rendered; a bad input exits 2 and prints nothing to apply. With `--json` a
+  refusal is one structured error document on standard error.
 - `identity describe` prints the command catalogue as one JSON document, and
   `identity describe user create` narrows it to one command.
 

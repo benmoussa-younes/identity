@@ -53,6 +53,102 @@ public function options(extra: list<cli_option>) -> list<cli_option> {
     return result
 }
 
+function json_requested(arguments: list<string>) -> boolean {
+    for item in arguments {
+        if item == "--" {
+            return false
+        }
+        if item == "--json" {
+            return true
+        }
+    }
+    return false
+}
+
+public function emit_error(code: string, field: string, message: string) -> unit {
+    if json_requested(process.arguments()) {
+        let mutable error_fields: map<string, json_value> = {}
+        error_fields["code"] = json.from_string(code)
+        error_fields["field"] = json.from_string(field)
+        error_fields["message"] = json.from_string(message)
+        let mutable fields: map<string, json_value> = {}
+        fields["schema_version"] = json.from_integer(1)
+        fields["error"] = json.object(error_fields)
+        match json.encode(json.object(fields)) {
+            ok(text) => {
+                io.write_standard_error_line(text)
+            }
+            error(_) => {
+                io.write_standard_error_line("identity: {message}")
+            }
+        }
+    } else {
+        io.write_standard_error_line("identity: {message}")
+    }
+}
+
+function error_code(message: string) -> string {
+    if message.contains("is not on PATH") or message.contains("resolves outside") {
+        return "untrusted_tool"
+    }
+    if message.contains("cannot read") {
+        return "unreadable_file"
+    }
+    if message.contains("not found") {
+        return "not_found"
+    }
+    if message.contains("cannot parse") or message.contains("cannot run") {
+        return "tool_error"
+    }
+    if message.contains("policy ") or message.contains("unknown action") or message.contains("unknown field") or message.contains("missing field") or message.contains("schema_version") or message.contains("not valid JSON") {
+        return "invalid_policy"
+    }
+    if message.contains("needs at least one") {
+        return "missing_option"
+    }
+    if message.contains("invalid ") {
+        return "invalid_value"
+    }
+    return "refused"
+}
+
+function error_field(message: string) -> string {
+    if message.contains("shell") {
+        return "shell"
+    }
+    if message.contains("home") {
+        return "home"
+    }
+    if message.contains("comment") {
+        return "comment"
+    }
+    if message.contains("mode") {
+        return "mode"
+    }
+    if message.contains("owner") {
+        return "owner"
+    }
+    if message.contains("path") {
+        return "path"
+    }
+    if message.contains("group") {
+        return "group"
+    }
+    if message.contains("user") {
+        return "user"
+    }
+    if message.contains("name") {
+        return "name"
+    }
+    if message.contains("policy") {
+        if message.contains("action") {
+            return "actions"
+        }
+        return "file"
+    }
+    return ""
+}
+
 public function parse_or_exit(definition: cli_definition, arguments: list<string>) -> cli_arguments {
     match cli.parse(definition, arguments) {
         ok(parsed) => {
@@ -64,7 +160,8 @@ public function parse_or_exit(definition: cli_definition, arguments: list<string
         }
         error(failure) => {
             let detail = failure.message.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?").value_or("invalid arguments")
-            io.write_standard_error_line("identity: {detail}")
+            let field = failure.subject.replace_regex("[\\p\{Cc\}\\p\{Cf\}]", "?").value_or("")
+            emit_error(code = failure.kind, field = field, message = detail)
             process.exit_with_code(2)
         }
     }
@@ -93,7 +190,7 @@ public function optional_path(parsed: cli_arguments, name: string) -> option<pat
 }
 
 public function refuse(message: string) -> unit {
-    io.write_standard_error_line("identity: {message}")
+    emit_error(code = error_code(message), field = error_field(message), message = message)
     process.exit_with_code(2)
 }
 

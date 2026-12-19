@@ -18,6 +18,9 @@ Keep a Changelog; the project follows Semantic Versioning.
 - `identity permission set PATH` renders `chown`/`chmod` plans from `--mode`,
   `--owner` and `--group`; JSON documents carry `schema_version: 1` and a
   `commands` array.
+- With `--json`, refusals, parser errors and entry errors write one structured
+  error document `{schema_version: 1, error: {code, field, message}}` to
+  standard error instead of human text.
 - `identity policy plan FILE` and `identity policy apply FILE` validate a JSON
   policy (`schema_version: 1`, `actions` array of user, group and permission
   actions), render ordered commands and apply them in sequence stopping at the

@@ -466,6 +466,14 @@ function check_policy_cases() -> integer {
             filesystem.write_file_overwrite(r"""{"schema_version":1,"actions":[{"kind":"permission set","path":"relative","mode":"0755"}]}""", bad_path_file).ignore_error()
             let bad_path = run_identity(["policy", "plan", bad_path_file.to_string()])
             failures = failures + check(exit_code_of(bad_path) == 2 and error_of(bad_path).contains("invalid path"), "policy refuses invalid action path")
+            let structured_name = run_identity(["user", "create", "Bad!", "--json"])
+            failures = failures + check(exit_code_of(structured_name) == 2 and output_of(structured_name) == "" and error_of(structured_name).contains("\"schema_version\":1") and error_of(structured_name).contains("\"code\":\"invalid_value\"") and error_of(structured_name).contains("\"field\":\"user\"") and error_of(structured_name).contains("\"message\":\"invalid user name\""), "json refusal is structured")
+            let structured_parse = run_identity(["user", "create", "alice", "--json", "--json"])
+            failures = failures + check(exit_code_of(structured_parse) == 2 and error_of(structured_parse).contains("\"code\":\"already_exists\"") and error_of(structured_parse).contains("\"field\":\"--json\"") and error_of(structured_parse).contains("repeated"), "json parse error is structured")
+            let structured_entry = run_identity(["--json", "nope"])
+            failures = failures + check(exit_code_of(structured_entry) == 2 and error_of(structured_entry).contains("\"code\":\"unknown_command\"") and error_of(structured_entry).contains("unknown command"), "json entry error is structured")
+            let structured_policy = run_identity(["policy", "plan", "/tmp/missing-policy.json", "--json"])
+            failures = failures + check(exit_code_of(structured_policy) == 2 and error_of(structured_policy).contains("\"code\":\"unreadable_file\"") and error_of(structured_policy).contains("\"field\":\"file\""), "json policy error is structured")
             let escape_file = directory / "escape.json"
             let escape_text = r"""{"schema_version":1,"actions":[{"kind":"\u001bevil"}]}"""
             filesystem.write_file_overwrite(escape_text, escape_file).ignore_error()
